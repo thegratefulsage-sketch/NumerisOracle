@@ -5,8 +5,8 @@ import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { calc, LP_NAME, LP_ESSENCE, iM, displayNum, getTarot, pYear, pMonth, pDay, lv, ds, red } from '../lib/numerology';
-import { fetchReading, fetchTarotReading, fetchCompatReading, fetchDailyReading } from '../lib/api';
+import { calc, LP_NAME, LP_ESSENCE, iM, displayNum, getTarot, pYear, pMonth, pDay, calcCycles, lv, ds, red } from '../lib/numerology';
+import { fetchReading, fetchTarotReading, fetchCompatReading, fetchDailyReading, fetchForecastReading, fetchPinnaclesReading, fetchAncestryReading, fetchNameChangeReading, fetchBusinessReading } from '../lib/api';
 import { loadProfiles, upsertProfile, removeProfile, profileId, loadSavedReadings, saveReading, removeSavedReading } from '../lib/storage';
 import WheelPicker, { MONTH_ITEMS, DAY_ITEMS, YEAR_ITEMS, DEFAULT_YEAR_IDX } from '../components/WheelPicker';
 import { BG, SURFACE, BORDER, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, TEXT_BRIGHT, CINZEL, CINZEL_BOLD, GARAMOND, GARAMOND_ITALIC, GARAMOND_BOLD } from '../lib/theme';
@@ -221,10 +221,10 @@ export default function ResultScreen({ result, onResult }) {
         {activeTab === 'compat'   && (result ? <CompatTab result={result} readingStyle={readingStyle} onAddProfile={() => setActiveTab('profiles')} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
         {activeTab === 'tarot'    && (result ? <TarotTab result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
         {activeTab === 'eye'      && (result ? <EyeTab result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
-        {activeTab === 'cycles'   && <ComingSoonTab label="Cycles & Forecast" />}
-        {activeTab === 'ancestry' && <ComingSoonTab label="Ancestry Chronicle" />}
-        {activeTab === 'names'    && <ComingSoonTab label="Name Analysis" />}
-        {activeTab === 'saved'    && <ComingSoonTab label="Saved Readings" />}
+        {activeTab === 'cycles'   && (result ? <CyclesTab result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
+        {activeTab === 'ancestry' && (result ? <AncestryTab result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
+        {activeTab === 'names'    && (result ? <NamesTab    result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
+        {activeTab === 'saved'    && <SavedTab onLoadReading={entry => { onResult({ name: entry.name, dob: entry.dob, nums: entry.nums, text: entry.text }); setActiveTab('full'); }} />}
       </ScrollView>
     </View>
   );
@@ -1092,6 +1092,491 @@ function TarotTab({ result, readingStyle }) {
   );
 }
 
+// ── Ancestry tab (Bloodline Chronicle) ────────────────────────
+
+function AncestryTab({ result, readingStyle }) {
+  const { name, dob, nums } = result;
+  const { lp, ex, su, pe } = nums;
+
+  const [bloodType, setBloodType] = useState(result.bloodType || '');
+  const [heritage, setHeritage]   = useState(result.heritage  || '');
+  const [surnames, setSurnames]   = useState('');
+  const [notes, setNotes]         = useState('');
+  const [reading, setReading]     = useState('');
+  const [loading, setLoading]     = useState(false);
+  const [started, setStarted]     = useState(false);
+
+  const cards = [
+    { label: 'Life Path',   value: String(lp), master: iM(lp) },
+    { label: 'Expression',  value: String(ex), master: iM(ex) },
+    { label: 'Soul Urge',   value: String(su), master: iM(su) },
+    { label: 'Personality', value: String(pe), master: iM(pe) },
+  ];
+
+  async function runReading() {
+    setStarted(true);
+    setLoading(true);
+    try {
+      const text = await fetchAncestryReading(name, dob, nums, bloodType.trim(), heritage.trim(), surnames.trim(), notes.trim(), readingStyle);
+      setReading(text);
+    } catch {
+      setReading('Unable to reach the oracle. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <View>
+      <Text style={styles.readingTitle}>✦  ANCESTRY CHRONICLE  ✦</Text>
+
+      {/* Number cards */}
+      <View style={styles.numGrid}>
+        {cards.map((c, i) => (
+          <View key={i} style={[styles.numCard, c.master && styles.numCardMaster]}>
+            <Text style={[styles.numVal, c.master && styles.numValMaster]}>{c.value}</Text>
+            <Text style={styles.numLabel}>{c.label}</Text>
+          </View>
+        ))}
+      </View>
+
+      {/* Input fields */}
+      <Text style={styles.cInputLabel}>BLOOD TYPE (OPTIONAL)</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4, marginBottom: 4 }}>
+        {BLOOD_TYPES.map(bt => (
+          <TouchableOpacity key={bt} style={[styles.pBloodPill, bloodType === bt && styles.pBloodPillActive]} onPress={() => setBloodType(bloodType === bt ? '' : bt)}>
+            <Text style={[styles.pBloodPillText, bloodType === bt && styles.pBloodPillTextActive]}>{bt}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      <Text style={styles.cInputLabel}>HERITAGE / ANCESTRY</Text>
+      <TextInput style={styles.cInput} value={heritage} onChangeText={setHeritage}
+        placeholder="e.g. Black Cherokee, Irish, Japanese…" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      <Text style={styles.cInputLabel}>FAMILY SURNAMES (OPTIONAL)</Text>
+      <TextInput style={styles.cInput} value={surnames} onChangeText={setSurnames}
+        placeholder="e.g. Williams, O'Brien, Nakamura" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      <Text style={styles.cInputLabel}>LINEAGE NOTES (OPTIONAL)</Text>
+      <TextInput style={[styles.cInput, styles.tarotQuestionInput]} value={notes} onChangeText={setNotes}
+        placeholder="Any notable family history, patterns, or stories…" placeholderTextColor={TEXT2}
+        multiline numberOfLines={3} />
+
+      {!started && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={runReading}>
+          <Text style={styles.goBtnText}>✦  Read My Bloodline  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {started && !loading && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={() => { setStarted(false); setReading(''); }}>
+          <Text style={styles.goBtnText}>✦  New Reading  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {loading && (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <ActivityIndicator color={GOLD} />
+          <Text style={styles.loadingTxt}>The ancestors are speaking…</Text>
+        </View>
+      )}
+      {reading ? (
+        <View style={{ marginTop: 20 }}>
+          <View style={styles.divider}><Text style={styles.dividerText}>◆ ✦ ◆</Text></View>
+          <ReadingText text={reading} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// ── Names tab (Name Change + Business Name) ───────────────────
+
+function NamesTab({ result, readingStyle }) {
+  const { name, dob, nums } = result;
+  const { lp } = nums;
+  const [subTab, setSubTab] = useState('namechange');
+
+  return (
+    <View>
+      <View style={styles.cSubRow}>
+        <TouchableOpacity style={[styles.cSubBtn, subTab === 'namechange' && styles.cSubBtnActive]} onPress={() => setSubTab('namechange')}>
+          <Text style={styles.cSubEmoji}>✍️</Text>
+          <Text style={[styles.cSubText, subTab === 'namechange' && styles.cSubTextActive]}>NAME CHANGE</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.cSubBtn, subTab === 'business' && styles.cSubBtnActive]} onPress={() => setSubTab('business')}>
+          <Text style={styles.cSubEmoji}>💼</Text>
+          <Text style={[styles.cSubText, subTab === 'business' && styles.cSubTextActive]}>BUSINESS</Text>
+        </TouchableOpacity>
+      </View>
+      {subTab === 'namechange' && <NameChangePanel name={name} dob={dob} lp={lp} nums={nums} readingStyle={readingStyle} />}
+      {subTab === 'business'   && <BusinessPanel   name={name} dob={dob} lp={lp} nums={nums} readingStyle={readingStyle} />}
+    </View>
+  );
+}
+
+function NameChangePanel({ name, dob, lp, nums, readingStyle }) {
+  const [newName, setNewName] = useState('');
+  const [reason, setReason]   = useState('');
+  const [reading, setReading] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [error, setError]     = useState('');
+
+  const newNums = newName.trim() ? calc(newName.trim(), dob, 'chaldean') : null;
+
+  async function runReading() {
+    setError('');
+    if (!newName.trim()) return setError('Please enter the proposed new name.');
+    setStarted(true);
+    setLoading(true);
+    try {
+      const text = await fetchNameChangeReading(name, newName.trim(), dob, lp, nums, newNums, reason.trim(), readingStyle);
+      setReading(text);
+    } catch {
+      setReading('Unable to reach the oracle. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <View>
+      <Text style={styles.essence}>Compare the vibrational shift of a new name against your current blueprint.</Text>
+
+      {newNums && (
+        <View style={styles.numGrid}>
+          {[
+            { label: 'Current Expression',  value: String(nums.ex) },
+            { label: 'New Expression',       value: String(newNums.ex) },
+            { label: 'Current Soul Urge',    value: String(nums.su) },
+            { label: 'New Soul Urge',        value: String(newNums.su) },
+            { label: 'Current Personality',  value: String(nums.pe) },
+            { label: 'New Personality',      value: String(newNums.pe) },
+            { label: 'Life Path (fixed)',     value: String(lp), master: iM(lp) },
+          ].map((c, i) => (
+            <View key={i} style={[styles.numCard, c.master && styles.numCardMaster]}>
+              <Text style={[styles.numVal, c.master && styles.numValMaster]}>{c.value}</Text>
+              <Text style={styles.numLabel}>{c.label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      <Text style={styles.cInputLabel}>CURRENT NAME</Text>
+      <View style={[styles.cInput, { justifyContent: 'center' }]}>
+        <Text style={{ fontFamily: GARAMOND, fontSize: 16, color: TEXT }}>{name}</Text>
+      </View>
+
+      <Text style={styles.cInputLabel}>PROPOSED NEW NAME</Text>
+      <TextInput style={styles.cInput} value={newName} onChangeText={setNewName}
+        placeholder="Enter proposed name" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      <Text style={styles.cInputLabel}>REASON FOR CHANGE (OPTIONAL)</Text>
+      <TextInput style={[styles.cInput, styles.tarotQuestionInput]} value={reason} onChangeText={setReason}
+        placeholder="Why are you considering this change?" placeholderTextColor={TEXT2} multiline numberOfLines={2} />
+
+      {error ? <Text style={styles.cError}>{error}</Text> : null}
+
+      {!started && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={runReading}>
+          <Text style={styles.goBtnText}>✦  Analyze the Name  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {started && !loading && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={() => { setStarted(false); setReading(''); }}>
+          <Text style={styles.goBtnText}>✦  New Analysis  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {loading && (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <ActivityIndicator color={GOLD} />
+          <Text style={styles.loadingTxt}>Comparing vibrational signatures…</Text>
+        </View>
+      )}
+      {reading ? (
+        <View style={{ marginTop: 20 }}>
+          <View style={styles.divider}><Text style={styles.dividerText}>◆ ✦ ◆</Text></View>
+          <ReadingText text={reading} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function BusinessPanel({ name, dob, lp, nums, readingStyle }) {
+  const [biz1, setBiz1]   = useState('');
+  const [biz2, setBiz2]   = useState('');
+  const [biz3, setBiz3]   = useState('');
+  const [bizType, setBizType] = useState('');
+  const [reading, setReading] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [error, setError]     = useState('');
+
+  async function runReading() {
+    setError('');
+    const names = [biz1, biz2, biz3].map(n => n.trim()).filter(Boolean);
+    if (!names.length) return setError('Please enter at least one business name.');
+    setStarted(true);
+    setLoading(true);
+    try {
+      const text = await fetchBusinessReading(name, dob, lp, nums, names, bizType.trim(), readingStyle);
+      setReading(text);
+    } catch {
+      setReading('Unable to reach the oracle. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <View>
+      <Text style={styles.essence}>Enter up to 3 business name candidates for numerological alignment scoring against your blueprint.</Text>
+
+      <Text style={styles.cInputLabel}>BUSINESS NAME 1</Text>
+      <TextInput style={styles.cInput} value={biz1} onChangeText={setBiz1}
+        placeholder="Primary candidate" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      <Text style={styles.cInputLabel}>BUSINESS NAME 2 (OPTIONAL)</Text>
+      <TextInput style={styles.cInput} value={biz2} onChangeText={setBiz2}
+        placeholder="Second candidate" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      <Text style={styles.cInputLabel}>BUSINESS NAME 3 (OPTIONAL)</Text>
+      <TextInput style={styles.cInput} value={biz3} onChangeText={setBiz3}
+        placeholder="Third candidate" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      <Text style={styles.cInputLabel}>BUSINESS TYPE (OPTIONAL)</Text>
+      <TextInput style={styles.cInput} value={bizType} onChangeText={setBizType}
+        placeholder="e.g. Healing Arts, Tech Startup, Boutique…" placeholderTextColor={TEXT2} autoCapitalize="words" />
+
+      {error ? <Text style={styles.cError}>{error}</Text> : null}
+
+      {!started && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={runReading}>
+          <Text style={styles.goBtnText}>✦  Analyze the Names  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {started && !loading && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={() => { setStarted(false); setReading(''); }}>
+          <Text style={styles.goBtnText}>✦  New Analysis  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {loading && (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <ActivityIndicator color={GOLD} />
+          <Text style={styles.loadingTxt}>Reading the vibration of these names…</Text>
+        </View>
+      )}
+      {reading ? (
+        <View style={{ marginTop: 20 }}>
+          <View style={styles.divider}><Text style={styles.dividerText}>◆ ✦ ◆</Text></View>
+          <ReadingText text={reading} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// ── Cycles tab (Forecast + Pinnacles) ─────────────────────────
+
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function CyclesTab({ result, readingStyle }) {
+  const { name, dob, nums } = result;
+  const { lp, d, m, y } = nums;
+  const [subTab, setSubTab] = useState('forecast');
+
+  return (
+    <View>
+      <View style={styles.cSubRow}>
+        <TouchableOpacity
+          style={[styles.cSubBtn, subTab === 'forecast' && styles.cSubBtnActive]}
+          onPress={() => setSubTab('forecast')}
+        >
+          <Text style={styles.cSubEmoji}>📅</Text>
+          <Text style={[styles.cSubText, subTab === 'forecast' && styles.cSubTextActive]}>FORECAST</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.cSubBtn, subTab === 'pinnacles' && styles.cSubBtnActive]}
+          onPress={() => setSubTab('pinnacles')}
+        >
+          <Text style={styles.cSubEmoji}>🏔</Text>
+          <Text style={[styles.cSubText, subTab === 'pinnacles' && styles.cSubTextActive]}>PINNACLES</Text>
+        </TouchableOpacity>
+      </View>
+
+      {subTab === 'forecast'  && <ForecastPanel  name={name} dob={dob} lp={lp} d={d} m={m} readingStyle={readingStyle} />}
+      {subTab === 'pinnacles' && <PinnaclesPanel name={name} dob={dob} lp={lp} d={d} m={m} y={y} readingStyle={readingStyle} />}
+    </View>
+  );
+}
+
+function ForecastPanel({ name, dob, lp, d, m, readingStyle }) {
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [reading, setReading] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  const py = pYear(d, m, year);
+  const curMo = now.getMonth() + 1;
+  const curYr = now.getFullYear();
+  const monthlyNums = MONTH_NAMES.map((_, i) => pMonth(py, i + 1));
+
+  function prevYear() { setYear(y => y - 1); setStarted(false); setReading(''); }
+  function nextYear() { setYear(y => y + 1); setStarted(false); setReading(''); }
+
+  async function runReading() {
+    setStarted(true);
+    setLoading(true);
+    try {
+      const text = await fetchForecastReading(name, dob, lp, py, year, monthlyNums, readingStyle);
+      setReading(text);
+    } catch {
+      setReading('Unable to reach the oracle. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <View>
+      {/* Year navigator */}
+      <View style={styles.eyeDateRow}>
+        <TouchableOpacity onPress={prevYear} style={styles.eyeDateArrow}>
+          <Text style={styles.eyeDateArrowText}>‹</Text>
+        </TouchableOpacity>
+        <View style={styles.eyeDateCenter}>
+          <Text style={styles.eyeDateLabel}>FORECAST YEAR</Text>
+          <Text style={[styles.eyeDateText, { fontSize: 22, fontFamily: CINZEL, color: GOLD_LT }]}>{year}</Text>
+        </View>
+        <TouchableOpacity onPress={nextYear} style={styles.eyeDateArrow}>
+          <Text style={styles.eyeDateArrowText}>›</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Personal Year hero */}
+      <View style={styles.eyeHero}>
+        <Text style={styles.eyeHeroNum}>{py}</Text>
+        <Text style={styles.eyeHeroLabel}>PERSONAL YEAR NUMBER</Text>
+      </View>
+
+      {/* Monthly grid */}
+      <Text style={styles.cycSectionTitle}>✦ Monthly Numbers for {year}</Text>
+      <View style={styles.cycMonthGrid}>
+        {monthlyNums.map((n, i) => {
+          const isCurrent = year === curYr && i + 1 === curMo;
+          return (
+            <View key={i} style={[styles.cycMonthCell, isCurrent && styles.cycMonthCellNow]}>
+              <Text style={[styles.cycMonthNum, isCurrent && styles.cycMonthNumNow]}>{n}</Text>
+              <Text style={[styles.cycMonthName, isCurrent && styles.cycMonthNameNow]}>
+                {MONTH_NAMES[i]}{isCurrent ? ' ◆' : ''}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      {!started && (
+        <TouchableOpacity style={styles.goBtn} onPress={runReading}>
+          <Text style={styles.goBtnText}>✦  Reveal My Year Ahead  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {started && !loading && (
+        <TouchableOpacity style={styles.goBtn} onPress={() => { setStarted(false); setReading(''); }}>
+          <Text style={styles.goBtnText}>✦  New Forecast  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {loading && (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <ActivityIndicator color={GOLD} />
+          <Text style={styles.loadingTxt}>Charting the year ahead…</Text>
+        </View>
+      )}
+      {reading ? (
+        <View style={{ marginTop: 20 }}>
+          <View style={styles.divider}><Text style={styles.dividerText}>◆ ✦ ◆</Text></View>
+          <ReadingText text={reading} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function PinnaclesPanel({ name, dob, lp, d, m, y, readingStyle }) {
+  const { pins, chal, fe } = calcCycles(d, m, y, lp);
+  const age = new Date().getFullYear() - y;
+  const ages = [`Birth–${fe}`, `${fe + 1}–${fe + 9}`, `${fe + 10}–${fe + 18}`, `${fe + 19}+`];
+
+  const [reading, setReading] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  async function runReading() {
+    setStarted(true);
+    setLoading(true);
+    try {
+      const text = await fetchPinnaclesReading(name, dob, lp, age, pins, chal, ages, readingStyle);
+      setReading(text);
+    } catch {
+      setReading('Unable to reach the oracle. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <View>
+      {/* Pinnacle cards */}
+      <Text style={styles.cycSectionTitle}>✦ Pinnacle Numbers</Text>
+      <View style={styles.cycPinRow}>
+        {pins.map((p, i) => (
+          <View key={i} style={[styles.cycPinCard, age >= (i === 0 ? 0 : i === 1 ? fe + 1 : i === 2 ? fe + 10 : fe + 19) && age <= (i === 0 ? fe : i === 1 ? fe + 9 : i === 2 ? fe + 18 : 200) && styles.cycPinCardNow]}>
+            <Text style={styles.cycPinNum}>{p}</Text>
+            <Text style={styles.cycPinAge}>{ages[i]}</Text>
+            <Text style={styles.cycPinLbl}>Pinnacle {i + 1}</Text>
+          </View>
+        ))}
+      </View>
+
+      {/* Challenge cards */}
+      <Text style={[styles.cycSectionTitle, { marginTop: 20 }]}>✦ Challenge Numbers</Text>
+      <View style={styles.cycPinRow}>
+        {chal.map((c, i) => (
+          <View key={i} style={styles.cycChalCard}>
+            <Text style={styles.cycChalNum}>{c}</Text>
+            <Text style={styles.cycPinAge}>{ages[i]}</Text>
+            <Text style={styles.cycPinLbl}>Challenge {i + 1}</Text>
+          </View>
+        ))}
+      </View>
+
+      {!started && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 22 }]} onPress={runReading}>
+          <Text style={styles.goBtnText}>✦  Read My Soul Chapters  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {started && !loading && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 22 }]} onPress={() => { setStarted(false); setReading(''); }}>
+          <Text style={styles.goBtnText}>✦  New Reading  ✦</Text>
+        </TouchableOpacity>
+      )}
+      {loading && (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <ActivityIndicator color={GOLD} />
+          <Text style={styles.loadingTxt}>Reading the soul chapters…</Text>
+        </View>
+      )}
+      {reading ? (
+        <View style={{ marginTop: 20 }}>
+          <View style={styles.divider}><Text style={styles.dividerText}>◆ ✦ ◆</Text></View>
+          <ReadingText text={reading} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 // ── The Eye tab (Daily Oracle) ─────────────────────────────────
 
 function EyeTab({ result, readingStyle }) {
@@ -1200,6 +1685,68 @@ function EyeTab({ result, readingStyle }) {
           <ReadingText text={reading} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+// ── Saved Readings tab ─────────────────────────────────────────
+
+function SavedTab({ onLoadReading }) {
+  const [saved, setSaved] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    loadSavedReadings().then(list => { setSaved(list); setLoaded(true); });
+  }, []);
+
+  async function handleDelete(id) {
+    await removeSavedReading(id);
+    setSaved(await loadSavedReadings());
+  }
+
+  if (!loaded) return <View style={{ alignItems: 'center', paddingTop: 40 }}><ActivityIndicator color={GOLD} /></View>;
+
+  if (!saved.length) return (
+    <View style={styles.comingSoon}>
+      <Text style={styles.comingSoonMark}>📖</Text>
+      <Text style={styles.comingSoonLabel}>No Saved Readings</Text>
+      <Text style={styles.comingSoonSub}>Save a Full Report to build your library</Text>
+    </View>
+  );
+
+  const STYLE_ICONS = { mystical: '🔮', balanced: '⚖️', raw: '🔥', plain: '✨' };
+
+  return (
+    <View>
+      <Text style={styles.readingTitle}>✦  READING LIBRARY  ✦</Text>
+      <Text style={[styles.essence, { marginBottom: 16 }]}>{saved.length} saved reading{saved.length !== 1 ? 's' : ''}</Text>
+      {saved.map(entry => {
+        const date = new Date(entry.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const born = new Date(entry.dob + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        return (
+          <View key={entry.id} style={styles.savedCard}>
+            <View style={styles.savedCardHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.savedName}>{entry.name}</Text>
+                <Text style={styles.savedDob}>{born}</Text>
+              </View>
+              <Text style={styles.savedIcon}>{STYLE_ICONS[entry.style] || '✦'}</Text>
+            </View>
+            <Text style={styles.savedDate}>Saved {date}</Text>
+            <Text style={styles.savedPreview} numberOfLines={2}>
+              {entry.text.replace(/\*\*/g, '').trim()}
+            </Text>
+            <View style={styles.savedActions}>
+              <TouchableOpacity style={styles.savedLoadBtn} onPress={() => onLoadReading(entry)}>
+                <Text style={styles.savedLoadText}>LOAD READING</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.savedDeleteBtn} onPress={() => handleDelete(entry.id)}>
+                <Text style={styles.savedDeleteText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -1323,6 +1870,33 @@ const styles = StyleSheet.create({
   readingTitle: { fontFamily: CINZEL, fontSize: 11, color: GOLD, letterSpacing: 3, textAlign: 'center', marginBottom: 16 },
   readingBody: { fontFamily: GARAMOND_ITALIC, fontSize: 17, color: TEXT, lineHeight: 30 },
   readingBold: { fontFamily: GARAMOND_BOLD, color: GOLD_LT, fontSize: 17 },
+
+  // ── Cycles tab ──
+  cycSectionTitle: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 3, textAlign: 'center', marginBottom: 12 },
+  cycMonthGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 20 },
+  cycMonthCell: {
+    width: '22%', flexGrow: 1, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER,
+    borderRadius: 10, paddingVertical: 10, alignItems: 'center',
+  },
+  cycMonthCellNow: { borderColor: GOLD, backgroundColor: 'rgba(244,196,48,0.1)' },
+  cycMonthNum: { fontFamily: GARAMOND, fontSize: 22, color: GOLD_LT, fontWeight: '300' },
+  cycMonthNumNow: { color: GOLD },
+  cycMonthName: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 1, marginTop: 2 },
+  cycMonthNameNow: { color: GOLD_LT },
+  cycPinRow: { flexDirection: 'row', gap: 6 },
+  cycPinCard: {
+    flex: 1, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER,
+    borderRadius: 12, paddingVertical: 14, alignItems: 'center', gap: 4,
+  },
+  cycPinCardNow: { borderColor: GOLD, backgroundColor: 'rgba(244,196,48,0.1)' },
+  cycPinNum: { fontFamily: GARAMOND, fontSize: 26, color: GOLD_LT, fontWeight: '300' },
+  cycPinAge: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 0.5, textAlign: 'center' },
+  cycPinLbl: { fontFamily: CINZEL, fontSize: 7, color: GOLD_DIM, letterSpacing: 1 },
+  cycChalCard: {
+    flex: 1, backgroundColor: 'rgba(229,115,115,0.06)', borderWidth: 1, borderColor: 'rgba(229,115,115,0.2)',
+    borderRadius: 12, paddingVertical: 14, alignItems: 'center', gap: 4,
+  },
+  cycChalNum: { fontFamily: GARAMOND, fontSize: 26, color: '#e57373', fontWeight: '300' },
 
   // The Eye — daily oracle
   eyeDateRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, gap: 4 },
@@ -1473,6 +2047,29 @@ const styles = StyleSheet.create({
   cSpecBarWrap: { width: 70, height: 4, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 2, overflow: 'hidden' },
   cSpecBarFill: { height: 4, borderRadius: 2 },
   cSpecPct: { fontFamily: GARAMOND, fontSize: 12, color: TEXT2, width: 34, textAlign: 'right' },
+
+  // ── Saved readings tab ──
+  savedCard: {
+    backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER,
+    borderRadius: 14, padding: 16, marginBottom: 12,
+  },
+  savedCardHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 6 },
+  savedName: { fontFamily: CINZEL_BOLD, fontSize: 14, color: GOLD_LT, letterSpacing: 0.5 },
+  savedDob: { fontFamily: GARAMOND_ITALIC, fontSize: 13, color: TEXT2, marginTop: 2 },
+  savedIcon: { fontSize: 22, marginLeft: 8 },
+  savedDate: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 1.5, marginBottom: 8 },
+  savedPreview: { fontFamily: GARAMOND_ITALIC, fontSize: 13, color: TEXT2, lineHeight: 20, marginBottom: 12 },
+  savedActions: { flexDirection: 'row', gap: 8 },
+  savedLoadBtn: {
+    flex: 1, borderWidth: 1, borderColor: GOLD, borderRadius: 10,
+    paddingVertical: 10, alignItems: 'center',
+  },
+  savedLoadText: { fontFamily: CINZEL, fontSize: 9, color: GOLD, letterSpacing: 2 },
+  savedDeleteBtn: {
+    width: 44, borderWidth: 1, borderColor: 'rgba(229,115,115,0.3)', borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  savedDeleteText: { fontFamily: GARAMOND, fontSize: 16, color: '#e57373' },
 
   // ── Full Report action buttons ──
   actionsWrap: { marginTop: 32, gap: 10 },
