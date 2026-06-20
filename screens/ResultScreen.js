@@ -65,12 +65,13 @@ function OracleVoiceBar({ enabled, onToggle }) {
     <View style={styles.voiceBar}>
       <Text style={styles.voiceEmoji}>🔮</Text>
       <Text style={styles.voiceLabel}>ORACLE VOICE</Text>
+      <View style={{ flex: 1 }} />
       <Switch
         value={enabled}
         onValueChange={onToggle}
-        trackColor={{ false: 'rgba(255,255,255,0.12)', true: GOLD }}
-        thumbColor={enabled ? '#fff' : '#666'}
-        style={{ transform: [{ scaleX: 0.88 }, { scaleY: 0.88 }] }}
+        trackColor={{ false: 'rgba(255,255,255,0.10)', true: GOLD }}
+        thumbColor={enabled ? '#fff' : '#888'}
+        style={{ transform: [{ scaleX: 0.78 }, { scaleY: 0.78 }] }}
       />
       <Text style={styles.voicePct}>{enabled ? 'ON' : 'OFF'}</Text>
     </View>
@@ -175,7 +176,7 @@ export default function ResultScreen({ result, onResult }) {
   const [readingStyle, setReadingStyle] = useState('mystical');
   const [voiceEnabled, setVoiceEnabled] = useState(false);
 
-  useEffect(() => { setActiveTab(result ? 'full' : 'profiles'); }, [result]);
+  useEffect(() => { if (!result) setActiveTab('profiles'); }, [result]);
 
   // Auto-read new result if voice is on
   useEffect(() => {
@@ -255,6 +256,8 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
   const [saved, setSaved] = useState(false);
   const [copying, setCopying] = useState(false);
   const [pdfing, setPdfing] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [localText, setLocalText] = useState(text || '');
 
   // Extra numerology numbers
   const bday    = red(d);           // Birthday (day reduced, master-aware)
@@ -294,7 +297,7 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
     });
   }, []);
 
-  const cleanText = text.replace(/\*\*/g, '');
+  const cleanText = (localText || '').replace(/\*\*/g, '');
   const born = new Date(dob + 'T12:00:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
   async function handleShare() {
@@ -320,6 +323,16 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
     };
     await saveReading(entry);
     setSaved(true);
+  }
+
+  async function handleGenerate() {
+    setGenerating(true);
+    try {
+      const t = await fetchReading(name, dob, nums, readingStyle);
+      setLocalText(t);
+      onResult({ name, dob, nums, text: t });
+    } catch { /* no-op */ }
+    setGenerating(false);
   }
 
   async function handlePdf() {
@@ -363,10 +376,21 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
       <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
       <Text style={styles.readingTitle}>✦  YOUR SACRED READING  ✦</Text>
       <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
-      <ReadingText text={text} />
+      {localText ? (
+        <ReadingText text={localText} />
+      ) : generating ? (
+        <View style={{ alignItems: 'center', marginTop: 24 }}>
+          <ActivityIndicator color={GOLD} />
+          <Text style={styles.loadingTxt}>The oracle is reading your numbers…</Text>
+        </View>
+      ) : (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 8 }]} onPress={handleGenerate}>
+          <Text style={styles.goBtnText}>✦  GENERATE READING  ✦</Text>
+        </TouchableOpacity>
+      )}
 
-      {/* ── Action buttons ── */}
-      <View style={styles.actionsWrap}>
+      {/* ── Action buttons — only shown once reading exists ── */}
+      {localText && <View style={styles.actionsWrap}>
         {/* Row 1 */}
         <View style={styles.actionsRow}>
           <TouchableOpacity style={styles.actionBtn} onPress={handleShare}>
@@ -395,7 +419,7 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
         <TouchableOpacity style={styles.newReportBtn} onPress={onNewReport}>
           <Text style={styles.newReportBtnText}>✦  BEGIN A NEW REPORT  ✦</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
     </View>
   );
 }
@@ -404,8 +428,7 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
 
 function ProfilesTab({ result, onResult, readingStyle }) {
   const [profiles, setProfiles] = useState([]);
-  const [readingId, setReadingId] = useState(null);
-  const [readingLoading, setReadingLoading] = useState(false);
+  const [refreshLoading, setRefreshLoading] = useState(false);
 
   // Add form state
   const [showAdd, setShowAdd] = useState(false);
@@ -518,17 +541,17 @@ function ProfilesTab({ result, onResult, readingStyle }) {
     refresh();
   }
 
-  async function handleRead(profile) {
-    setReadingId(profile.id);
-    setReadingLoading(true);
+  function handleSetActive(profile) {
+    onResult({ name: profile.name, dob: profile.dob, nums: profile.nums, text: null });
+  }
+
+  async function handleRefreshReading(profile) {
+    setRefreshLoading(true);
     try {
       const text = await fetchReading(profile.name, profile.dob, profile.nums, readingStyle);
       onResult({ name: profile.name, dob: profile.dob, nums: profile.nums, text });
-    } catch {
-      /* no-op */
-    }
-    setReadingLoading(false);
-    setReadingId(null);
+    } catch { /* no-op */ }
+    setRefreshLoading(false);
   }
 
   const currentId = result ? profileId(result.name, result.dob) : null;
@@ -571,7 +594,6 @@ function ProfilesTab({ result, onResult, readingStyle }) {
       {/* ── Profile cards ── */}
       {profiles.map(p => {
         const isCurrent = p.id === currentId;
-        const isLoading = readingId === p.id && readingLoading;
         const isExpanded = expandedId === p.id;
         const isMenuOpen = menuOpenId === p.id;
         const isEditing = editingId === p.id;
@@ -600,14 +622,10 @@ function ProfilesTab({ result, onResult, readingStyle }) {
                 </View>
               ) : (
                 <TouchableOpacity
-                  style={[styles.pSetActiveBtn, isLoading && { opacity: 0.5 }]}
-                  onPress={() => handleRead(p)}
-                  disabled={isLoading}
+                  style={styles.pSetActiveBtn}
+                  onPress={() => handleSetActive(p)}
                 >
-                  {isLoading
-                    ? <ActivityIndicator color={GOLD} size="small" />
-                    : <Text style={styles.pSetActiveBtnText}>Set Active</Text>
-                  }
+                  <Text style={styles.pSetActiveBtnText}>Set Active</Text>
                 </TouchableOpacity>
               )}
 
@@ -642,11 +660,11 @@ function ProfilesTab({ result, onResult, readingStyle }) {
                 {p.heritage  && <Text style={styles.pExpandDetail}>Heritage: {p.heritage}</Text>}
                 {isCurrent && (
                   <TouchableOpacity
-                    style={[styles.pSetActiveBtn, { marginTop: 12, paddingVertical: 10, paddingHorizontal: 20, alignSelf: 'center' }]}
-                    onPress={() => handleRead(p)}
-                    disabled={isLoading}
+                    style={[styles.pSetActiveBtn, { marginTop: 12, paddingVertical: 10, paddingHorizontal: 20, alignSelf: 'center', opacity: refreshLoading ? 0.5 : 1 }]}
+                    onPress={() => handleRefreshReading(p)}
+                    disabled={refreshLoading}
                   >
-                    {isLoading
+                    {refreshLoading
                       ? <ActivityIndicator color={GOLD} size="small" />
                       : <Text style={styles.pSetActiveBtnText}>✦ Refresh Reading</Text>
                     }
@@ -1918,25 +1936,25 @@ const styles = StyleSheet.create({
   },
   switchProfileText: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 2 },
 
-  // Tab bar
-  tabBar: { borderBottomWidth: 1, borderBottomColor: BORDER, height: 70, overflow: 'hidden', backgroundColor: BG },
+  // Tab bar — compact
+  tabBar: { borderBottomWidth: 1, borderBottomColor: BORDER, height: 54, overflow: 'hidden', backgroundColor: BG },
   tabBarInner: { gap: 0 },
-  tab: { width: SW / 3, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent', alignItems: 'center' },
+  tab: { width: SW / 3, paddingVertical: 5, borderBottomWidth: 2, borderBottomColor: 'transparent', alignItems: 'center' },
   tabActive: { borderBottomColor: GOLD, backgroundColor: 'rgba(232,191,58,0.12)' },
-  tabIcon: { width: 34, height: 34, marginBottom: 4, opacity: 0.65 },
+  tabIcon: { width: 24, height: 24, marginBottom: 3, opacity: 0.65 },
   tabIconActive: { opacity: 1 },
-  tabText: { fontFamily: CINZEL, fontSize: 8, color: 'rgba(232,191,58,0.65)', letterSpacing: 0.8, textAlign: 'center' },
+  tabText: { fontFamily: CINZEL, fontSize: 7, color: 'rgba(232,191,58,0.65)', letterSpacing: 0.8, textAlign: 'center' },
   tabTextActive: { color: GOLD_LT },
 
-  // Oracle Voice bar — match web .voice-btn feel
+  // Oracle Voice bar — compact
   voiceBar: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6,
     borderBottomWidth: 1, borderBottomColor: 'rgba(232,191,58,0.14)',
-    backgroundColor: BG, gap: 10,
+    backgroundColor: BG, gap: 8,
   },
-  voiceEmoji: { fontSize: 16 },
-  voiceLabel: { fontFamily: CINZEL, fontSize: 8, color: GOLD_DIM, letterSpacing: 2.5, flex: 1 },
-  voicePct: { fontFamily: CINZEL, fontSize: 8, color: GOLD, letterSpacing: 1, minWidth: 28, textAlign: 'right' },
+  voiceEmoji: { fontSize: 13 },
+  voiceLabel: { fontFamily: CINZEL, fontSize: 7, color: GOLD_DIM, letterSpacing: 2 },
+  voicePct: { fontFamily: CINZEL, fontSize: 7, color: GOLD, letterSpacing: 1, minWidth: 24, textAlign: 'right' },
 
   // 2×2 Style grid (scrolls with content)
   styleGrid: { marginBottom: 20, gap: 8 },
