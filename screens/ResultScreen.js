@@ -9,7 +9,7 @@ import { calc, LP_NAME, LP_ESSENCE, iM, displayNum, getTarot, pYear, pMonth, pDa
 import { fetchReading, fetchTarotReading, fetchCompatReading, fetchDailyReading, fetchForecastReading, fetchPinnaclesReading, fetchAncestryReading, fetchNameChangeReading, fetchBusinessReading } from '../lib/api';
 import { loadProfiles, upsertProfile, removeProfile, profileId, loadSavedReadings, saveReading, removeSavedReading } from '../lib/storage';
 import WheelPicker, { MONTH_ITEMS, DAY_ITEMS, YEAR_ITEMS, DEFAULT_YEAR_IDX } from '../components/WheelPicker';
-import { BG, SURFACE, BORDER, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, TEXT_BRIGHT, CINZEL, CINZEL_BOLD, GARAMOND, GARAMOND_ITALIC, GARAMOND_BOLD } from '../lib/theme';
+import { BG, SURFACE, BORDER, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, TEXT_BRIGHT, TEXT_READING, CINZEL, CINZEL_BOLD, GARAMOND, GARAMOND_ITALIC, GARAMOND_BOLD } from '../lib/theme';
 
 const R2 = 'https://pub-bbccbdcd2ee2449bb09318b5ecaed2c0.r2.dev';
 
@@ -360,7 +360,8 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
         ))}
       </View>
       <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
-      <Text style={styles.readingTitle}>✦  SOUL PURPOSE STATEMENT  ✦</Text>
+      <Text style={styles.readingTitle}>✦  YOUR SACRED READING  ✦</Text>
+      <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
       <ReadingText text={text} />
 
       {/* ── Action buttons ── */}
@@ -789,13 +790,11 @@ function CompatTab({ result, readingStyle, onAddProfile }) {
   function hs(a, b) { return Math.max(25, 100 - Math.abs((a % 9 || 9) - (b % 9 || 9)) * 13); }
   function clamp(v) { return Math.min(99, Math.max(5, Math.round(v))); }
   function scoreColor(v) {
-    if (v >= 80) return '#8e24aa';
-    if (v >= 65) return '#3949ab';
-    if (v >= 52) return '#1e88e5';
-    if (v >= 40) return '#43a047';
-    if (v >= 30) return '#fdd835';
-    if (v >= 20) return '#fb8c00';
-    return '#e53935';
+    if (v >= 80) return GOLD_LT;
+    if (v >= 65) return GOLD;
+    if (v >= 50) return GOLD_DIM;
+    if (v >= 35) return '#a07830';
+    return '#6b4a1a';
   }
 
   const p1 = profiles.find(p => p.id === p1Id) || null;
@@ -1056,14 +1055,13 @@ function TarotTab({ result, readingStyle }) {
 
       <Text style={styles.cInputLabel}>ASK THE CARDS (OPTIONAL)</Text>
       <TextInput
-        style={[styles.cInput, styles.tarotQuestionInput]}
+        style={styles.cInput}
         value={question}
         onChangeText={setQuestion}
-        placeholder="What question do you want guidance on?"
+        placeholder="e.g. career direction, relationship, life purpose…"
         placeholderTextColor={TEXT2}
-        multiline
-        numberOfLines={2}
         editable={!loading}
+        returnKeyType="done"
       />
 
       {!started && (
@@ -1527,23 +1525,26 @@ function PinnaclesPanel({ name, dob, lp, d, m, y, readingStyle }) {
 
   return (
     <View>
-      {/* Pinnacle cards */}
+      {/* Pinnacle cards — single bordered row with internal dividers, matching web */}
       <Text style={styles.cycSectionTitle}>✦ Pinnacle Numbers</Text>
-      <View style={styles.cycPinRow}>
-        {pins.map((p, i) => (
-          <View key={i} style={[styles.cycPinCard, age >= (i === 0 ? 0 : i === 1 ? fe + 1 : i === 2 ? fe + 10 : fe + 19) && age <= (i === 0 ? fe : i === 1 ? fe + 9 : i === 2 ? fe + 18 : 200) && styles.cycPinCardNow]}>
-            <Text style={styles.cycPinNum}>{p}</Text>
-            <Text style={styles.cycPinAge}>{ages[i]}</Text>
-            <Text style={styles.cycPinLbl}>Pinnacle {i + 1}</Text>
-          </View>
-        ))}
+      <View style={styles.cycPinBorder}>
+        {pins.map((p, i) => {
+          const isNow = age >= [0, fe + 1, fe + 10, fe + 19][i] && age <= [fe, fe + 9, fe + 18, 999][i];
+          return (
+            <View key={i} style={[styles.cycPinCell, i < 3 && styles.cycPinCellDivider, isNow && styles.cycPinCellNow]}>
+              <Text style={[styles.cycPinNum, isNow && { color: GOLD }]}>{p}</Text>
+              <Text style={styles.cycPinAge}>{ages[i]}</Text>
+              <Text style={styles.cycPinLbl}>Pinnacle {i + 1}</Text>
+            </View>
+          );
+        })}
       </View>
 
-      {/* Challenge cards */}
+      {/* Challenge cards — same bordered row style */}
       <Text style={[styles.cycSectionTitle, { marginTop: 20 }]}>✦ Challenge Numbers</Text>
-      <View style={styles.cycPinRow}>
+      <View style={styles.cycPinBorder}>
         {chal.map((c, i) => (
-          <View key={i} style={styles.cycChalCard}>
+          <View key={i} style={[styles.cycPinCell, i < 3 && styles.cycPinCellDivider]}>
             <Text style={styles.cycChalNum}>{c}</Text>
             <Text style={styles.cycPinAge}>{ages[i]}</Text>
             <Text style={styles.cycPinLbl}>Challenge {i + 1}</Text>
@@ -1784,14 +1785,16 @@ function ReadingText({ text }) {
   if (!text) return null;
   const parts = text.split(/(\*\*.*?\*\*)/g);
   return (
-    <Text style={styles.readingBody}>
-      {parts.map((part, i) => {
-        if (part.startsWith('**') && part.endsWith('**')) {
-          return <Text key={i} style={styles.readingBold}>{part.slice(2, -2)}</Text>;
-        }
-        return <Text key={i}>{part}</Text>;
-      })}
-    </Text>
+    <View style={styles.readingBox}>
+      <Text style={styles.readingBody}>
+        {parts.map((part, i) => {
+          if (part.startsWith('**') && part.endsWith('**')) {
+            return <Text key={i} style={styles.readingBold}>{part.slice(2, -2)}</Text>;
+          }
+          return <Text key={i}>{part}</Text>;
+        })}
+      </Text>
+    </View>
   );
 }
 
@@ -1803,49 +1806,52 @@ const styles = StyleSheet.create({
   // Reading For bar (scrolls with content)
   readingForWrap: {
     alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16,
-    borderWidth: 1, borderColor: BORDER, borderRadius: 14,
-    backgroundColor: 'rgba(244,196,48,0.04)', marginBottom: 20,
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)', borderRadius: 2,
+    backgroundColor: 'rgba(232,191,58,0.06)', marginBottom: 20,
   },
   readingForRow: { textAlign: 'center', width: '100%', marginBottom: 2 },
-  readingForLabel: { fontFamily: CINZEL, fontSize: 12, color: GOLD_DIM, letterSpacing: 2 },
+  readingForLabel: { fontFamily: CINZEL, fontSize: 10, color: TEXT2, letterSpacing: 3 },
   readingForName: { fontFamily: CINZEL_BOLD, fontSize: 15, color: GOLD_LT, letterSpacing: 1 },
   readingForSub: { fontFamily: GARAMOND_ITALIC, fontSize: 13, color: TEXT2, textAlign: 'center', lineHeight: 20 },
   switchProfileBtn: {
-    marginTop: 12, borderWidth: 1, borderColor: BORDER, borderRadius: 20,
+    marginTop: 12, borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)', borderRadius: 1,
     paddingHorizontal: 20, paddingVertical: 7,
   },
-  switchProfileText: { fontFamily: CINZEL, fontSize: 9, color: TEXT2, letterSpacing: 1.5 },
+  switchProfileText: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 2 },
 
   // Tab bar
   tabBar: { borderBottomWidth: 1, borderBottomColor: BORDER, height: 70, overflow: 'hidden', backgroundColor: BG },
   tabBarInner: { gap: 0 },
   tab: { width: SW / 3, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent', alignItems: 'center' },
-  tabActive: { borderBottomColor: GOLD },
-  tabIcon: { width: 34, height: 34, marginBottom: 4, opacity: 0.7 },
+  tabActive: { borderBottomColor: GOLD, backgroundColor: 'rgba(232,191,58,0.12)' },
+  tabIcon: { width: 34, height: 34, marginBottom: 4, opacity: 0.65 },
   tabIconActive: { opacity: 1 },
-  tabText: { fontFamily: CINZEL, fontSize: 8, color: GOLD, letterSpacing: 0.8, textAlign: 'center' },
+  tabText: { fontFamily: CINZEL, fontSize: 8, color: 'rgba(232,191,58,0.65)', letterSpacing: 0.8, textAlign: 'center' },
   tabTextActive: { color: GOLD_LT },
 
-  // Oracle Voice bar
+  // Oracle Voice bar — match web .voice-btn feel
   voiceBar: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: BORDER,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12,
+    borderBottomWidth: 1, borderBottomColor: 'rgba(232,191,58,0.14)',
     backgroundColor: BG, gap: 10,
   },
   voiceEmoji: { fontSize: 16 },
-  voiceLabel: { fontFamily: CINZEL, fontSize: 9, color: '#c0b4d8', letterSpacing: 2.5, flex: 1 },
-  voicePct: { fontFamily: CINZEL, fontSize: 9, color: GOLD, letterSpacing: 1, minWidth: 28, textAlign: 'right' },
+  voiceLabel: { fontFamily: CINZEL, fontSize: 8, color: GOLD_DIM, letterSpacing: 2.5, flex: 1 },
+  voicePct: { fontFamily: CINZEL, fontSize: 8, color: GOLD, letterSpacing: 1, minWidth: 28, textAlign: 'right' },
 
   // 2×2 Style grid (scrolls with content)
   styleGrid: { marginBottom: 20, gap: 8 },
   styleGridLabel: {
-    fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM,
-    letterSpacing: 3, textAlign: 'center', marginBottom: 4,
+    fontFamily: CINZEL, fontSize: 8, color: TEXT2,
+    letterSpacing: 3, textAlign: 'center', marginBottom: 6,
   },
   styleGridRow: { flexDirection: 'row', gap: 8 },
-  stylePill: { flex: 1, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: BORDER, backgroundColor: 'rgba(255,255,255,0.04)', alignItems: 'center' },
-  stylePillActive: { borderColor: GOLD, backgroundColor: 'rgba(244,196,48,0.1)' },
-  stylePillText: { fontFamily: GARAMOND, fontSize: 13, color: '#c0b4d8' },
+  stylePill: {
+    flex: 1, paddingVertical: 9, borderRadius: 1, borderWidth: 1,
+    borderColor: 'rgba(232,191,58,0.22)', backgroundColor: 'rgba(232,191,58,0.06)', alignItems: 'center',
+  },
+  stylePillActive: { borderColor: GOLD, backgroundColor: 'rgba(232,191,58,0.14)' },
+  stylePillText: { fontFamily: GARAMOND, fontSize: 13, color: TEXT2 },
   stylePillTextActive: { color: GOLD_LT },
 
   // Content
@@ -1854,77 +1860,89 @@ const styles = StyleSheet.create({
 
   // Number grid
   essence: { fontFamily: GARAMOND_ITALIC, color: TEXT2, fontSize: 15, textAlign: 'center', lineHeight: 24, marginBottom: 20 },
-  numGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
-  numCard: { flex: 1, minWidth: '45%', backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER, borderRadius: 14, padding: 16, alignItems: 'center' },
-  numCardMaster: { borderColor: GOLD },
-  numVal: { fontFamily: GARAMOND, fontSize: 30, color: GOLD_LT, fontWeight: '300', marginBottom: 4 },
+  numGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
+  numCard: {
+    flex: 1, minWidth: '45%',
+    backgroundColor: 'rgba(232,191,58,0.08)',
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.14)',
+    borderRadius: 2, padding: 14, alignItems: 'center',
+  },
+  numCardMaster: { borderColor: GOLD, backgroundColor: 'rgba(232,191,58,0.12)' },
+  numVal: { fontFamily: CINZEL_BOLD, fontSize: 28, color: GOLD_LT, marginBottom: 5, lineHeight: 32 },
   numValMaster: { color: GOLD },
-  numLabel: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 2, textTransform: 'uppercase', marginBottom: 3 },
+  numLabel: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 2, textTransform: 'uppercase', marginBottom: 3 },
   numName: { fontFamily: GARAMOND_ITALIC, fontSize: 12, color: GOLD, textAlign: 'center' },
 
   // Divider
-  divider: { alignItems: 'center', marginVertical: 20 },
+  divider: { alignItems: 'center', marginVertical: 16 },
   dividerText: { color: GOLD, letterSpacing: 8, opacity: 0.5, fontSize: 12 },
 
   // Reading
-  readingTitle: { fontFamily: CINZEL, fontSize: 11, color: GOLD, letterSpacing: 3, textAlign: 'center', marginBottom: 16 },
-  readingBody: { fontFamily: GARAMOND_ITALIC, fontSize: 17, color: TEXT, lineHeight: 30 },
+  readingTitle: { fontFamily: CINZEL, fontSize: 11, color: GOLD_LT, letterSpacing: 3, textAlign: 'center', marginBottom: 10 },
+  readingBox: {
+    backgroundColor: 'rgba(232,191,58,0.05)',
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.12)',
+    borderRadius: 2, padding: 20, marginTop: 4,
+  },
+  readingBody: { fontFamily: GARAMOND_ITALIC, fontSize: 17, color: TEXT_READING, lineHeight: 30 },
   readingBold: { fontFamily: GARAMOND_BOLD, color: GOLD_LT, fontSize: 17 },
 
   // ── Cycles tab ──
   cycSectionTitle: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 3, textAlign: 'center', marginBottom: 12 },
-  cycMonthGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 20 },
+  cycMonthGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 20 },
   cycMonthCell: {
-    width: '22%', flexGrow: 1, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER,
-    borderRadius: 10, paddingVertical: 10, alignItems: 'center',
+    width: '22%', flexGrow: 1, backgroundColor: 'rgba(5,2,13,0.6)', borderWidth: 1,
+    borderColor: 'rgba(232,191,58,0.12)', borderRadius: 1, paddingVertical: 10, alignItems: 'center',
   },
-  cycMonthCellNow: { borderColor: GOLD, backgroundColor: 'rgba(244,196,48,0.1)' },
-  cycMonthNum: { fontFamily: GARAMOND, fontSize: 22, color: GOLD_LT, fontWeight: '300' },
+  cycMonthCellNow: { borderColor: 'rgba(232,191,58,0.55)', backgroundColor: 'rgba(232,191,58,0.1)' },
+  cycMonthNum: { fontFamily: CINZEL_BOLD, fontSize: 22, color: GOLD_LT },
   cycMonthNumNow: { color: GOLD },
-  cycMonthName: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 1, marginTop: 2 },
-  cycMonthNameNow: { color: GOLD_LT },
-  cycPinRow: { flexDirection: 'row', gap: 6 },
-  cycPinCard: {
-    flex: 1, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER,
-    borderRadius: 12, paddingVertical: 14, alignItems: 'center', gap: 4,
-  },
-  cycPinCardNow: { borderColor: GOLD, backgroundColor: 'rgba(244,196,48,0.1)' },
-  cycPinNum: { fontFamily: GARAMOND, fontSize: 26, color: GOLD_LT, fontWeight: '300' },
-  cycPinAge: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 0.5, textAlign: 'center' },
-  cycPinLbl: { fontFamily: CINZEL, fontSize: 7, color: GOLD_DIM, letterSpacing: 1 },
-  cycChalCard: {
-    flex: 1, backgroundColor: 'rgba(229,115,115,0.06)', borderWidth: 1, borderColor: 'rgba(229,115,115,0.2)',
-    borderRadius: 12, paddingVertical: 14, alignItems: 'center', gap: 4,
-  },
-  cycChalNum: { fontFamily: GARAMOND, fontSize: 26, color: '#e57373', fontWeight: '300' },
+  cycMonthName: { fontFamily: CINZEL, fontSize: 6, color: TEXT2, letterSpacing: 1.2, marginTop: 3 },
+  cycMonthNameNow: { color: TEXT2 },
+  cycPinBorder: { flexDirection: 'row', borderWidth: 1, borderColor: 'rgba(232,191,58,0.14)' },
+  cycPinCell: { flex: 1, paddingVertical: 16, paddingHorizontal: 6, alignItems: 'center', gap: 4 },
+  cycPinCellDivider: { borderRightWidth: 1, borderRightColor: 'rgba(232,191,58,0.1)' },
+  cycPinCellNow: { backgroundColor: 'rgba(232,191,58,0.09)' },
+  cycPinNum: { fontFamily: CINZEL_BOLD, fontSize: 26, color: GOLD_LT, lineHeight: 30 },
+  cycPinAge: { fontFamily: CINZEL, fontSize: 6, color: TEXT2, letterSpacing: 0.5, textAlign: 'center' },
+  cycPinLbl: { fontFamily: CINZEL, fontSize: 6, color: GOLD_DIM, letterSpacing: 1, textAlign: 'center' },
+  cycChalNum: { fontFamily: CINZEL_BOLD, fontSize: 26, color: '#ef4444', lineHeight: 30 },
 
   // The Eye — daily oracle
   eyeDateRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, gap: 4 },
   eyeDateArrow: { padding: 14 },
   eyeDateArrowText: { fontFamily: CINZEL, fontSize: 30, color: GOLD_LT },
   eyeDateCenter: { flex: 1, alignItems: 'center' },
-  eyeDateLabel: { fontFamily: CINZEL, fontSize: 8, color: GOLD_DIM, letterSpacing: 3, marginBottom: 4 },
-  eyeDateText: { fontFamily: GARAMOND_ITALIC, fontSize: 14, color: TEXT, textAlign: 'center', lineHeight: 20 },
-  eyeHero: { alignItems: 'center', marginBottom: 24, paddingVertical: 16 },
-  eyeHeroNum: { fontFamily: GARAMOND, fontSize: 80, color: GOLD_LT, fontWeight: '200', lineHeight: 90 },
-  eyeHeroLabel: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 3 },
+  eyeDateLabel: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 3, marginBottom: 6 },
+  eyeDateText: { fontFamily: CINZEL, fontSize: 13, color: TEXT2, textAlign: 'center', letterSpacing: 1 },
+  eyeHero: {
+    alignItems: 'center', paddingVertical: 36, marginBottom: 20,
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)',
+    backgroundColor: 'rgba(232,191,58,0.09)',
+  },
+  eyeHeroNum: { fontFamily: CINZEL_BOLD, fontSize: 88, color: GOLD_LT, lineHeight: 96 },
+  eyeHeroLabel: { fontFamily: CINZEL, fontSize: 9, color: 'rgba(232,191,58,0.7)', letterSpacing: 3, marginTop: 6 },
 
-  // Tarot question input
-  tarotQuestionInput: { minHeight: 60, textAlignVertical: 'top', marginBottom: 4 },
+  // Multiline textarea variant (Ancestry notes etc.)
+  tarotQuestionInput: { minHeight: 70, textAlignVertical: 'top' },
 
   // Tarot cards
-  tarotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
-  tarotCard: { width: '30%', flexGrow: 1, backgroundColor: 'rgba(232,191,58,0.08)', borderWidth: 1, borderColor: 'rgba(232,191,58,0.28)', borderRadius: 2, padding: 12, alignItems: 'center' },
-  tarotRoman: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 2, marginBottom: 4 },
-  tarotIcon: { fontSize: 26, marginBottom: 6 },
-  tarotName: { fontFamily: CINZEL, fontSize: 7, letterSpacing: 1, color: GOLD_LT, textAlign: 'center', lineHeight: 14, marginBottom: 4 },
-  tarotNum: { fontFamily: GARAMOND, fontSize: 20, color: GOLD, fontWeight: '300' },
+  tarotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 24 },
+  tarotCard: { width: '30%', flexGrow: 1, backgroundColor: 'rgba(232,191,58,0.12)', borderWidth: 1, borderColor: 'rgba(232,191,58,0.28)', borderRadius: 2, padding: 16, alignItems: 'center' },
+  tarotRoman: { fontFamily: CINZEL_BOLD, fontSize: 8, color: GOLD_DIM, letterSpacing: 2, marginBottom: 4 },
+  tarotIcon: { fontSize: 34, marginBottom: 6 },
+  tarotName: { fontFamily: CINZEL, fontSize: 7, letterSpacing: 1.5, color: GOLD_LT, textAlign: 'center', lineHeight: 14, marginBottom: 4 },
+  tarotNum: { fontFamily: CINZEL_BOLD, fontSize: 20, color: GOLD_LT },
   tarotLabel: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 1.5, textAlign: 'center', marginTop: 3 },
 
-  // Go button (shared)
-  goBtn: { borderWidth: 1, borderColor: GOLD, borderRadius: 50, paddingVertical: 16, alignItems: 'center', marginTop: 8 },
-  goBtnText: { fontFamily: CINZEL, fontSize: 12, color: GOLD, letterSpacing: 3 },
-  loadingTxt: { fontFamily: GARAMOND_ITALIC, color: TEXT2, textAlign: 'center', marginTop: 12, fontSize: 14 },
+  // Go button (shared) — matches web .go-btn
+  goBtn: {
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.45)',
+    borderRadius: 1, paddingVertical: 14, alignItems: 'center', marginTop: 16,
+    backgroundColor: 'rgba(232,191,58,0.12)',
+  },
+  goBtnText: { fontFamily: CINZEL_BOLD, fontSize: 11, color: GOLD_LT, letterSpacing: 3 },
+  loadingTxt: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, textAlign: 'center', marginTop: 12, letterSpacing: 3 },
 
   // Coming soon
   comingSoon: { alignItems: 'center', paddingTop: 60 },
@@ -2014,29 +2032,29 @@ const styles = StyleSheet.create({
   cDropdownWrap: { marginBottom: 2 },
   cDropdown: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: BORDER,
-    borderRadius: 10, paddingHorizontal: 16, paddingVertical: 14,
+    backgroundColor: 'rgba(5,2,13,0.7)', borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)',
+    borderRadius: 1, paddingHorizontal: 14, paddingVertical: 11,
   },
-  cDropdownText: { fontFamily: GARAMOND, fontSize: 16, color: TEXT2, flex: 1 },
+  cDropdownText: { fontFamily: GARAMOND, fontSize: 16, color: TEXT, flex: 1 },
   cDropdownChevron: { fontSize: 10, color: TEXT2, marginLeft: 8 },
   cDropdownList: {
-    borderWidth: 1, borderColor: BORDER, borderRadius: 10,
-    overflow: 'hidden', marginTop: 4, backgroundColor: SURFACE,
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)', borderRadius: 1,
+    overflow: 'hidden', marginTop: 2, backgroundColor: '#0d0025',
   },
-  cDropdownItem: { paddingHorizontal: 16, paddingVertical: 13 },
-  cDropdownItemActive: { backgroundColor: 'rgba(244,196,48,0.07)' },
+  cDropdownItem: { paddingHorizontal: 14, paddingVertical: 13 },
+  cDropdownItemActive: { backgroundColor: 'rgba(232,191,58,0.07)' },
   cDropdownItemText: { fontFamily: GARAMOND, fontSize: 15, color: TEXT },
   cDropdownItemSub: { fontFamily: GARAMOND_ITALIC, fontSize: 12, color: TEXT2, marginTop: 2 },
 
-  cInputLabel: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 3, marginBottom: 8, marginTop: 14 },
-  cInput: { backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER, borderRadius: 12, padding: 14, color: TEXT, fontFamily: GARAMOND, fontSize: 16 },
+  cInputLabel: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 3, marginBottom: 6, marginTop: 16 },
+  cInput: { backgroundColor: 'rgba(5,2,13,0.7)', borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)', borderRadius: 1, padding: 11, color: TEXT, fontFamily: GARAMOND, fontSize: 16 },
   cError: { color: '#e57373', fontFamily: GARAMOND, fontSize: 14, textAlign: 'center', marginTop: 10 },
   cBarRow: { marginBottom: 14 },
   cBarMeta: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  cBarLabel: { fontFamily: CINZEL, fontSize: 9, color: TEXT2, letterSpacing: 1 },
-  cBarPct: { fontFamily: GARAMOND_BOLD, fontSize: 14 },
-  cBarTrack: { height: 6, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 3, overflow: 'hidden' },
-  cBarFill: { height: 6, borderRadius: 3 },
+  cBarLabel: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 1.4, textTransform: 'uppercase' },
+  cBarPct: { fontFamily: CINZEL, fontSize: 12, color: GOLD_LT },
+  cBarTrack: { height: 3, backgroundColor: 'rgba(232,191,58,0.1)', borderRadius: 2, overflow: 'hidden' },
+  cBarFill: { height: 3, borderRadius: 2 },
   cSpecRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.02)', gap: 8 },
   cSpecRowTop: { backgroundColor: 'rgba(244,196,48,0.07)', borderWidth: 1, borderColor: BORDER },
   cSpecRowLow: { opacity: 0.55 },
@@ -2071,20 +2089,21 @@ const styles = StyleSheet.create({
   },
   savedDeleteText: { fontFamily: GARAMOND, fontSize: 16, color: '#e57373' },
 
-  // ── Full Report action buttons ──
-  actionsWrap: { marginTop: 32, gap: 10 },
+  // ── Full Report action buttons — match web .action-btn ──
+  actionsWrap: { marginTop: 16, gap: 10 },
   actionsRow: { flexDirection: 'row', gap: 10 },
   actionBtn: {
-    flex: 1, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER,
-    borderRadius: 12, paddingVertical: 14, alignItems: 'center', gap: 6,
+    flex: 1, backgroundColor: 'rgba(232,191,58,0.09)', borderWidth: 1,
+    borderColor: 'rgba(232,191,58,0.28)', borderRadius: 1,
+    paddingVertical: 12, alignItems: 'center', gap: 4,
   },
   actionBtnWide: { flex: 1 },
-  actionBtnSaved: { borderColor: GOLD, backgroundColor: 'rgba(244,196,48,0.07)' },
-  actionBtnIcon: { fontSize: 20 },
-  actionBtnText: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 1.5 },
+  actionBtnSaved: { borderColor: GOLD, backgroundColor: 'rgba(232,191,58,0.15)' },
+  actionBtnIcon: { fontSize: 18 },
+  actionBtnText: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 1.6, textTransform: 'uppercase' },
   newReportBtn: {
-    borderWidth: 1, borderColor: GOLD, borderRadius: 50,
-    paddingVertical: 18, alignItems: 'center', marginTop: 4,
+    borderWidth: 1, borderColor: 'rgba(232,191,58,0.22)', borderRadius: 1,
+    paddingVertical: 12, alignItems: 'center', marginTop: 8,
   },
-  newReportBtnText: { fontFamily: CINZEL, fontSize: 12, color: GOLD, letterSpacing: 3 },
+  newReportBtnText: { fontFamily: CINZEL, fontSize: 9, color: TEXT2, letterSpacing: 3 },
 });
