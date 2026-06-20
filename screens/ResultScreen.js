@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
-import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Switch, Image, Share, Alert, Dimensions } from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Image, Share, Alert, Dimensions } from 'react-native';
+import Slider from '@react-native-community/slider';
 const { width: SW } = Dimensions.get('window');
-import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { speakOracle, stopOracle, ORACLE_VOICES } from '../lib/voice';
 import { calc, LP_NAME, LP_ESSENCE, iM, displayNum, pYear, pMonth, pDay, calcCycles, lv, ds, red } from '../lib/numerology';
 import { fetchReading, fetchCompatReading, fetchDailyReading, fetchForecastReading, fetchPinnaclesReading, fetchAncestryReading, fetchNameChangeReading, fetchBusinessReading, fetchSpreadReading } from '../lib/api';
 import { CARD_IMAGES, DECK, SPREADS, drawCards } from '../lib/tarotDeck';
@@ -60,20 +61,74 @@ const READING_STYLES = [
 // ── Shared sub-components ──────────────────────────────────────
 
 
-function OracleVoiceBar({ enabled, onToggle }) {
+function OracleVoiceBar({ gender, onGender, volume, onVolume }) {
   return (
     <View style={styles.voiceBar}>
       <Text style={styles.voiceEmoji}>🔮</Text>
       <Text style={styles.voiceLabel}>ORACLE VOICE</Text>
-      <View style={{ flex: 1 }} />
-      <Switch
-        value={enabled}
-        onValueChange={onToggle}
-        trackColor={{ false: 'rgba(255,255,255,0.10)', true: GOLD }}
-        thumbColor={enabled ? '#fff' : '#888'}
-        style={{ transform: [{ scaleX: 0.78 }, { scaleY: 0.78 }] }}
+      <TouchableOpacity
+        style={[styles.voiceGenderBtn, gender === 'male' && styles.voiceGenderActive]}
+        onPress={() => onGender('male')}
+      >
+        <Text style={[styles.voiceGenderText, gender === 'male' && styles.voiceGenderTextActive]}>♂</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.voiceGenderBtn, gender === 'female' && styles.voiceGenderActive]}
+        onPress={() => onGender('female')}
+      >
+        <Text style={[styles.voiceGenderText, gender === 'female' && styles.voiceGenderTextActive]}>♀</Text>
+      </TouchableOpacity>
+      <Slider
+        style={styles.voiceSlider}
+        minimumValue={0}
+        maximumValue={1}
+        value={volume}
+        onValueChange={onVolume}
+        minimumTrackTintColor={GOLD}
+        maximumTrackTintColor="rgba(255,255,255,0.12)"
+        thumbTintColor="#fff"
       />
-      <Text style={styles.voicePct}>{enabled ? 'ON' : 'OFF'}</Text>
+      <Text style={styles.voicePct}>{Math.round(volume * 100)}%</Text>
+    </View>
+  );
+}
+
+// ── Reusable oracle speak buttons ────────────────────────────
+function OracleButtons({ text, voiceGender, voiceVolume, speaking, onSpeakingChange, speakChunk, onChunkChange }) {
+  async function handleSpeak(gender) {
+    if (speaking) {
+      await stopOracle();
+      onSpeakingChange(false);
+      onChunkChange('');
+      return;
+    }
+    onSpeakingChange(true);
+    try {
+      await speakOracle(text, gender, voiceVolume, (i, total) => {
+        if (i < 0) { onChunkChange(''); }
+        else if (total > 1) { onChunkChange(`${i + 1} / ${total}`); }
+      });
+    } catch {}
+    onSpeakingChange(false);
+    onChunkChange('');
+  }
+
+  return (
+    <View style={styles.oracleBtns}>
+      {Object.entries(ORACLE_VOICES).map(([g, v]) => (
+        <TouchableOpacity
+          key={g}
+          style={[styles.oracleBtn, speaking && voiceGender === g && styles.oracleBtnActive]}
+          onPress={() => handleSpeak(g)}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.oracleBtnText}>
+            {speaking && voiceGender === g
+              ? `⏸ ${speakChunk || 'Speaking…'}`
+              : `${v.symbol} ${v.label.toUpperCase()}`}
+          </Text>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 }
@@ -174,29 +229,10 @@ function ProfileForm({ name, onName, monthIdx, onMonth, dayIdx, onDay, yearIdx, 
 export default function ResultScreen({ result, onResult }) {
   const [activeTab, setActiveTab] = useState('full');
   const [readingStyle, setReadingStyle] = useState('mystical');
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceGender, setVoiceGender] = useState('female');
+  const [voiceVolume, setVoiceVolume] = useState(0.95);
 
   useEffect(() => { if (!result) setActiveTab('profiles'); }, [result]);
-
-  // Auto-read new result if voice is on
-  useEffect(() => {
-    if (voiceEnabled && result?.text) {
-      Speech.stop();
-      Speech.speak(result.text.replace(/\*\*/g, ''), { language: 'en-US', pitch: 0.92, rate: 0.92 });
-    }
-  }, [result]);
-
-  function handleVoiceToggle(val) {
-    if (!val) {
-      Speech.stop();
-      setVoiceEnabled(false);
-    } else {
-      setVoiceEnabled(true);
-      if (result?.text) {
-        Speech.speak(result.text.replace(/\*\*/g, ''), { language: 'en-US', pitch: 0.92, rate: 0.92 });
-      }
-    }
-  }
 
   return (
     <View style={styles.container}>
@@ -213,13 +249,16 @@ export default function ResultScreen({ result, onResult }) {
         </ScrollView>
       </View>
 
-      <OracleVoiceBar enabled={voiceEnabled} onToggle={handleVoiceToggle} />
+      <OracleVoiceBar
+        gender={voiceGender} onGender={setVoiceGender}
+        volume={voiceVolume} onVolume={setVoiceVolume}
+      />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner} keyboardShouldPersistTaps="handled">
         <StyleGrid value={readingStyle} onChange={setReadingStyle} />
         {result && <ReadingForBar result={result} onSwitch={() => setActiveTab('profiles')} />}
         {activeTab === 'profiles' && <ProfilesTab result={result} onResult={onResult} readingStyle={readingStyle} />}
-        {activeTab === 'full'     && (result ? <FullReportTab result={result} readingStyle={readingStyle} onResult={onResult} onNewReport={() => { onResult(null); }} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
+        {activeTab === 'full'     && (result ? <FullReportTab result={result} readingStyle={readingStyle} onResult={onResult} onNewReport={() => { onResult(null); }} voiceGender={voiceGender} voiceVolume={voiceVolume} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
         {activeTab === 'compat'   && (result ? <CompatTab result={result} readingStyle={readingStyle} onAddProfile={() => setActiveTab('profiles')} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
         {activeTab === 'tarot'    && (result ? <TarotTab result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
         {activeTab === 'eye'      && (result ? <EyeTab result={result} readingStyle={readingStyle} /> : <NoReadingTab onTab={() => setActiveTab('profiles')} />)}
@@ -250,7 +289,7 @@ function ReadingForBar({ result, onSwitch }) {
 
 // ── Full Report tab ────────────────────────────────────────────
 
-function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
+function FullReportTab({ result, readingStyle, onResult, onNewReport, voiceGender, voiceVolume }) {
   const { name, dob, nums, text } = result;
   const { lp, lpR, ex, exR, su, suR, pe, peR, d, m } = nums;
   const [saved, setSaved] = useState(false);
@@ -258,6 +297,8 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
   const [pdfing, setPdfing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [localText, setLocalText] = useState(text || '');
+  const [speaking, setSpeaking] = useState(false);
+  const [speakChunk, setSpeakChunk] = useState('');
 
   // Extra numerology numbers
   const bday    = red(d);           // Birthday (day reduced, master-aware)
@@ -376,6 +417,20 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport }) {
       <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
       <Text style={styles.readingTitle}>✦  YOUR SACRED READING  ✦</Text>
       <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
+
+      {/* Oracle voice buttons — shown when reading exists */}
+      {localText && (
+        <OracleButtons
+          text={localText}
+          voiceGender={voiceGender}
+          voiceVolume={voiceVolume}
+          speaking={speaking}
+          onSpeakingChange={setSpeaking}
+          speakChunk={speakChunk}
+          onChunkChange={setSpeakChunk}
+        />
+      )}
+
       {localText ? (
         <ReadingText text={localText} />
       ) : generating ? (
@@ -1936,25 +1991,36 @@ const styles = StyleSheet.create({
   },
   switchProfileText: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 2 },
 
-  // Tab bar — compact
-  tabBar: { borderBottomWidth: 1, borderBottomColor: BORDER, height: 54, overflow: 'hidden', backgroundColor: BG },
+  // Tab bar — original icon/text sizes, tighter vertical spacing
+  tabBar: { borderBottomWidth: 1, borderBottomColor: BORDER, height: 62, overflow: 'hidden', backgroundColor: BG },
   tabBarInner: { gap: 0 },
-  tab: { width: SW / 3, paddingVertical: 5, borderBottomWidth: 2, borderBottomColor: 'transparent', alignItems: 'center' },
+  tab: { width: SW / 3, paddingVertical: 4, borderBottomWidth: 2, borderBottomColor: 'transparent', alignItems: 'center' },
   tabActive: { borderBottomColor: GOLD, backgroundColor: 'rgba(232,191,58,0.12)' },
-  tabIcon: { width: 24, height: 24, marginBottom: 3, opacity: 0.65 },
+  tabIcon: { width: 34, height: 34, marginBottom: 2, opacity: 0.65 },
   tabIconActive: { opacity: 1 },
-  tabText: { fontFamily: CINZEL, fontSize: 7, color: 'rgba(232,191,58,0.65)', letterSpacing: 0.8, textAlign: 'center' },
+  tabText: { fontFamily: CINZEL, fontSize: 8, color: 'rgba(232,191,58,0.65)', letterSpacing: 0.8, textAlign: 'center' },
   tabTextActive: { color: GOLD_LT },
 
-  // Oracle Voice bar — compact
+  // Oracle Voice bar — original label/emoji sizes, tighter vertical padding
   voiceBar: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6,
     borderBottomWidth: 1, borderBottomColor: 'rgba(232,191,58,0.14)',
     backgroundColor: BG, gap: 8,
   },
-  voiceEmoji: { fontSize: 13 },
-  voiceLabel: { fontFamily: CINZEL, fontSize: 7, color: GOLD_DIM, letterSpacing: 2 },
-  voicePct: { fontFamily: CINZEL, fontSize: 7, color: GOLD, letterSpacing: 1, minWidth: 24, textAlign: 'right' },
+  voiceEmoji: { fontSize: 16 },
+  voiceLabel: { fontFamily: CINZEL, fontSize: 8, color: GOLD_DIM, letterSpacing: 2.5 },
+  voiceGenderBtn: { borderWidth: 1, borderColor: 'rgba(232,191,58,0.25)', borderRadius: 14, width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  voiceGenderActive: { backgroundColor: 'rgba(232,191,58,0.22)', borderColor: GOLD },
+  voiceGenderText: { fontFamily: CINZEL_BOLD, fontSize: 11, color: GOLD_DIM },
+  voiceGenderTextActive: { color: GOLD_LT },
+  voiceSlider: { flex: 1, height: 26 },
+  voicePct: { fontFamily: CINZEL, fontSize: 8, color: GOLD, letterSpacing: 1, minWidth: 28, textAlign: 'right' },
+
+  // Oracle speak buttons (below reading title)
+  oracleBtns: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  oracleBtn: { flex: 1, borderWidth: 1, borderColor: 'rgba(232,191,58,0.28)', borderRadius: 2, paddingVertical: 9, alignItems: 'center', backgroundColor: 'rgba(232,191,58,0.06)' },
+  oracleBtnActive: { borderColor: GOLD, backgroundColor: 'rgba(232,191,58,0.18)' },
+  oracleBtnText: { fontFamily: CINZEL, fontSize: 8, color: GOLD_DIM, letterSpacing: 2 },
 
   // 2×2 Style grid (scrolls with content)
   styleGrid: { marginBottom: 20, gap: 8 },
