@@ -5,8 +5,9 @@ import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { calc, LP_NAME, LP_ESSENCE, iM, displayNum, getTarot, pYear, pMonth, pDay, calcCycles, lv, ds, red } from '../lib/numerology';
-import { fetchReading, fetchTarotReading, fetchCompatReading, fetchDailyReading, fetchForecastReading, fetchPinnaclesReading, fetchAncestryReading, fetchNameChangeReading, fetchBusinessReading } from '../lib/api';
+import { calc, LP_NAME, LP_ESSENCE, iM, displayNum, pYear, pMonth, pDay, calcCycles, lv, ds, red } from '../lib/numerology';
+import { fetchReading, fetchCompatReading, fetchDailyReading, fetchForecastReading, fetchPinnaclesReading, fetchAncestryReading, fetchNameChangeReading, fetchBusinessReading, fetchSpreadReading } from '../lib/api';
+import { CARD_IMAGES, DECK, SPREADS, drawCards } from '../lib/tarotDeck';
 import { loadProfiles, upsertProfile, removeProfile, profileId, loadSavedReadings, saveReading, removeSavedReading } from '../lib/storage';
 import WheelPicker, { MONTH_ITEMS, DAY_ITEMS, YEAR_ITEMS, DEFAULT_YEAR_IDX } from '../components/WheelPicker';
 import { BG, SURFACE, BORDER, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, TEXT_BRIGHT, TEXT_READING, CINZEL, CINZEL_BOLD, GARAMOND, GARAMOND_ITALIC, GARAMOND_BOLD } from '../lib/theme';
@@ -1008,28 +1009,50 @@ function CompatTab({ result, readingStyle, onAddProfile }) {
 
 // ── Tarot tab ──────────────────────────────────────────────────
 
+// ── Tarot card image component ────────────────────────────────
+function TarotCardImg({ card, position, posNum, cardWidth }) {
+  return (
+    <View style={[styles.drawnCardWrap, { width: cardWidth }]}>
+      <Text style={styles.drawnCardPos}>{posNum}. {position}</Text>
+      <Image
+        source={CARD_IMAGES[card.key]}
+        style={[styles.drawnCardImg, { width: cardWidth, height: cardWidth * 1.72 }]}
+        resizeMode="cover"
+      />
+      <Text style={styles.drawnCardName}>{card.name.toUpperCase()}</Text>
+      <Text style={styles.drawnCardSuit}>{card.suit.toUpperCase()}</Text>
+    </View>
+  );
+}
+
 function TarotTab({ result, readingStyle }) {
   const { name, dob, nums } = result;
-  const { lp, ex, su, pe, d, m } = nums;
-  const py = pYear(d, m, new Date().getFullYear());
-  const tarotCards = [
-    { n: lp, label: 'Life Path' },
-    { n: ex, label: 'Expression' },
-    { n: su, label: 'Soul Urge' },
-    { n: pe, label: 'Personality' },
-    { n: py, label: 'Personal Year' },
-  ].map(c => ({ ...c, tarot: getTarot(c.n) }));
 
+  // phase: 'intro' | 'selectSpread' | 'cards' | 'reading'
+  const [phase, setPhase] = useState('intro');
+  const [question, setQuestion] = useState('');
+  const [spread, setSpread] = useState(null);   // SPREADS key
+  const [drawn, setDrawn] = useState([]);
   const [reading, setReading] = useState('');
   const [loading, setLoading] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [question, setQuestion] = useState('');
 
-  async function runTarotReading() {
-    setStarted(true);
+  function handleDrawVeil() {
+    setPhase('selectSpread');
+  }
+
+  function handleSelectSpread(key) {
+    const s = SPREADS[key];
+    setSpread(key);
+    setDrawn(drawCards(s.count));
+    setPhase('cards');
+  }
+
+  async function handleReveal() {
+    setPhase('reading');
     setLoading(true);
     try {
-      const text = await fetchTarotReading(name, dob, nums, py, tarotCards, readingStyle, question.trim());
+      const s = SPREADS[spread];
+      const text = await fetchSpreadReading(name, dob, nums, question.trim(), s.name, s.positions, drawn, readingStyle);
       setReading(text);
     } catch {
       setReading('Unable to reach the oracle. Please try again.');
@@ -1038,54 +1061,130 @@ function TarotTab({ result, readingStyle }) {
     }
   }
 
+  function handleNewReading() {
+    setPhase('intro');
+    setQuestion('');
+    setSpread(null);
+    setDrawn([]);
+    setReading('');
+    setLoading(false);
+  }
+
+  const spreadObj = spread ? SPREADS[spread] : null;
+
+  // Card layout: 3 cols for 3-card, else 2 cols (or scroll for 10)
+  const cardCols = drawn.length === 3 ? 3 : 2;
+  const cardGap = 8;
+  const cardWidth = (SW - 32 - cardGap * (cardCols - 1)) / cardCols;
+
+  // ── Phase: intro ─────────────────────────────────────────────
+  if (phase === 'intro') {
+    return (
+      <View>
+        <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
+        <Text style={styles.readingTitle}>✦  TAROT DIVINATION  ✦</Text>
+        <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
+
+        <Text style={styles.tarotSubHead}>
+          Reading for: <Text style={styles.tarotSubName}>{name.toUpperCase()}</Text>
+        </Text>
+        <View style={styles.thinRule} />
+
+        <Text style={styles.tarotIntroText}>
+          The cards speak in symbols, cycles, and shadow. Bring your question — honest and felt — and the deck will answer through the language of archetypes.
+        </Text>
+
+        <Text style={styles.cInputLabel}>YOUR QUESTION</Text>
+        <TextInput
+          style={styles.cInput}
+          value={question}
+          onChangeText={setQuestion}
+          placeholder="What question do you bring to the cards?"
+          placeholderTextColor={TEXT2}
+          returnKeyType="done"
+          multiline={false}
+        />
+
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 20 }]} onPress={handleDrawVeil}>
+          <Text style={styles.goBtnText}>✦  DRAW THE VEIL  ✦</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // ── Phase: select spread ──────────────────────────────────────
+  if (phase === 'selectSpread') {
+    return (
+      <View>
+        {question ? (
+          <Text style={styles.tarotQuestion}>"{question}"</Text>
+        ) : null}
+        <View style={styles.thinRule} />
+
+        {Object.entries(SPREADS).map(([key, s]) => (
+          <TouchableOpacity key={key} style={styles.spreadCard} onPress={() => handleSelectSpread(key)} activeOpacity={0.75}>
+            <Text style={styles.spreadCardTitle}>{s.name}</Text>
+            <Text style={styles.spreadCardSub}>{s.subtitle}</Text>
+            <Text style={styles.spreadCardDesc}>{s.description}</Text>
+            <Text style={styles.spreadCardBest}>Best for: {s.bestFor}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    );
+  }
+
+  // ── Phase: cards drawn (+ reading after reveal) ───────────────
   return (
     <View>
-      <Text style={styles.readingTitle}>✦ Your Sacred Cards</Text>
-      <View style={styles.tarotGrid}>
-        {tarotCards.map((c, i) => (
-          <View key={i} style={styles.tarotCard}>
-            <Text style={styles.tarotRoman}>{c.tarot.roman}</Text>
-            <Text style={styles.tarotIcon}>{c.tarot.icon}</Text>
-            <Text style={styles.tarotName}>{c.tarot.name.toUpperCase()}</Text>
-            <Text style={styles.tarotNum}>{c.n}</Text>
-            <Text style={styles.tarotLabel}>{c.label.toUpperCase()}</Text>
-          </View>
+      <Text style={styles.spreadHeader}>{spreadObj.name.toUpperCase()}</Text>
+      <View style={styles.thinRule} />
+
+      {question ? (
+        <Text style={styles.tarotQuestion}>"{question}"</Text>
+      ) : null}
+
+      {/* Card grid */}
+      <View style={styles.drawnGrid}>
+        {drawn.map((card, i) => (
+          <TarotCardImg
+            key={i}
+            card={card}
+            position={spreadObj.positions[i]}
+            posNum={i + 1}
+            cardWidth={cardWidth}
+          />
         ))}
       </View>
 
-      <Text style={styles.cInputLabel}>ASK THE CARDS (OPTIONAL)</Text>
-      <TextInput
-        style={styles.cInput}
-        value={question}
-        onChangeText={setQuestion}
-        placeholder="e.g. career direction, relationship, life purpose…"
-        placeholderTextColor={TEXT2}
-        editable={!loading}
-        returnKeyType="done"
-      />
+      {/* Reveal / New Reading button */}
+      {phase === 'cards' && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={handleReveal}>
+          <Text style={styles.goBtnText}>✦  REVEAL THE READING  ✦</Text>
+        </TouchableOpacity>
+      )}
 
-      {!started && (
-        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={runTarotReading}>
-          <Text style={styles.goBtnText}>✦  Read the Cards  ✦</Text>
+      {phase === 'reading' && !loading && reading && (
+        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={handleNewReading}>
+          <Text style={styles.goBtnText}>✦  NEW READING  ✦</Text>
         </TouchableOpacity>
       )}
-      {started && !loading && (
-        <TouchableOpacity style={[styles.goBtn, { marginTop: 16 }]} onPress={() => { setStarted(false); setReading(''); }}>
-          <Text style={styles.goBtnText}>✦  New Reading  ✦</Text>
-        </TouchableOpacity>
-      )}
-      {loading && (
-        <View style={{ alignItems: 'center', marginTop: 24 }}>
-          <ActivityIndicator color={GOLD} />
-          <Text style={styles.loadingTxt}>The oracle is reading the cards…</Text>
-        </View>
-      )}
-      {reading ? (
+
+      {/* Reading output */}
+      {phase === 'reading' && (
         <View style={{ marginTop: 20 }}>
-          <View style={styles.divider}><Text style={styles.dividerText}>◆ ✦ ◆</Text></View>
-          <ReadingText text={reading} />
+          <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
+          <Text style={styles.readingTitle}>✦  YOUR SACRED READING  ✦</Text>
+          <View style={styles.divider}><Text style={styles.dividerText}>◆</Text></View>
+          {loading ? (
+            <View style={{ alignItems: 'center', marginTop: 24 }}>
+              <ActivityIndicator color={GOLD} />
+              <Text style={styles.loadingTxt}>The oracle is reading the cards…</Text>
+            </View>
+          ) : (
+            <ReadingText text={reading} />
+          )}
         </View>
-      ) : null}
+      )}
     </View>
   );
 }
@@ -1926,7 +2025,34 @@ const styles = StyleSheet.create({
   // Multiline textarea variant (Ancestry notes etc.)
   tarotQuestionInput: { minHeight: 70, textAlignVertical: 'top' },
 
-  // Tarot cards
+  // Tarot — intro phase
+  tarotSubHead: { fontFamily: GARAMOND_ITALIC, fontSize: 15, color: TEXT2, textAlign: 'center', marginBottom: 12, marginTop: 8 },
+  tarotSubName: { fontFamily: GARAMOND_BOLD, color: TEXT },
+  tarotIntroText: { fontFamily: GARAMOND_ITALIC, fontSize: 17, color: TEXT, lineHeight: 28, textAlign: 'center', marginBottom: 20, paddingHorizontal: 4 },
+  thinRule: { height: 1, backgroundColor: 'rgba(232,191,58,0.18)', marginVertical: 14 },
+
+  // Tarot — question display
+  tarotQuestion: { fontFamily: GARAMOND_ITALIC, fontSize: 16, color: GOLD_LT, textAlign: 'center', marginBottom: 14, paddingHorizontal: 4 },
+
+  // Tarot — spread selection cards
+  spreadCard: { backgroundColor: 'rgba(232,191,58,0.06)', borderWidth: 1, borderColor: 'rgba(232,191,58,0.18)', borderRadius: 2, padding: 20, marginBottom: 14 },
+  spreadCardTitle: { fontFamily: CINZEL_BOLD, fontSize: 13, color: GOLD_LT, textAlign: 'center', marginBottom: 4 },
+  spreadCardSub: { fontFamily: CINZEL, fontSize: 8, color: TEXT2, letterSpacing: 2, textAlign: 'center', marginBottom: 12 },
+  spreadCardDesc: { fontFamily: GARAMOND, fontSize: 16, color: TEXT, lineHeight: 26, textAlign: 'center', marginBottom: 10 },
+  spreadCardBest: { fontFamily: GARAMOND_ITALIC, fontSize: 14, color: GOLD_DIM, textAlign: 'center', lineHeight: 22 },
+
+  // Tarot — spread header above drawn cards
+  spreadHeader: { fontFamily: CINZEL_BOLD, fontSize: 11, color: TEXT2, letterSpacing: 3, marginBottom: 10 },
+
+  // Tarot — drawn card grid
+  drawnGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  drawnCardWrap: { alignItems: 'center', marginBottom: 8 },
+  drawnCardPos: { fontFamily: CINZEL, fontSize: 7, color: TEXT2, letterSpacing: 2, marginBottom: 6, textAlign: 'center' },
+  drawnCardImg: { borderRadius: 4, borderWidth: 1, borderColor: 'rgba(232,191,58,0.35)' },
+  drawnCardName: { fontFamily: CINZEL_BOLD, fontSize: 7, color: GOLD_LT, letterSpacing: 1.5, textAlign: 'center', marginTop: 6 },
+  drawnCardSuit: { fontFamily: CINZEL, fontSize: 6, color: TEXT2, letterSpacing: 1.5, textAlign: 'center', marginTop: 2 },
+
+  // Legacy emoji tarot grid (kept for safety)
   tarotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 24 },
   tarotCard: { width: '30%', flexGrow: 1, backgroundColor: 'rgba(232,191,58,0.12)', borderWidth: 1, borderColor: 'rgba(232,191,58,0.28)', borderRadius: 2, padding: 16, alignItems: 'center' },
   tarotRoman: { fontFamily: CINZEL_BOLD, fontSize: 8, color: GOLD_DIM, letterSpacing: 2, marginBottom: 4 },
