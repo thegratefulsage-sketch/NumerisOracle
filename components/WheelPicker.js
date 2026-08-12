@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { GOLD, GOLD_LT, TEXT2, SURFACE, GARAMOND } from '../lib/theme';
+import { GOLD, GOLD_LT, GOLD_DIM, TEXT2, SURFACE, GARAMOND } from '../lib/theme';
 
 const ITEM_H = 46;
 const VISIBLE = 5;
@@ -108,8 +108,8 @@ const styles = StyleSheet.create({
   maskTop: { top: 0, backgroundColor: 'transparent' },
   maskBot: { bottom: 0, backgroundColor: 'transparent' },
   item: { height: ITEM_H, justifyContent: 'center', alignItems: 'center' },
-  itemText: { fontFamily: GARAMOND, fontSize: 14, color: TEXT2, opacity: 0.35 },
+  itemText: { fontFamily: GARAMOND, fontSize: 14, color: GOLD_DIM, opacity: 0.4 },
   itemTextSelected: { fontSize: 18, color: GOLD_LT, opacity: 1 },
-  itemTextNear: { fontSize: 15, opacity: 0.65, color: TEXT2 },
+  itemTextNear: { fontSize: 15, opacity: 0.7, color: GOLD_DIM },
   itemTextFar: { opacity: 0.25 },
 });

@@ -1,195 +1,174 @@
-import { useEffect } from 'react';
+import 'react-native-url-polyfill/auto';
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, TouchableOpacity, SafeAreaView, Image, ScrollView, Dimensions } from 'react-native';
-import { useState } from 'react';
+import { StyleSheet, Text, View, TouchableOpacity, Image, ScrollView, Dimensions } from 'react-native';
+import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFonts, Cinzel_400Regular, Cinzel_700Bold } from '@expo-google-fonts/cinzel';
+import { useFonts } from 'expo-font';
+import { Cinzel_400Regular, Cinzel_700Bold } from '@expo-google-fonts/cinzel';
 import { EBGaramond_400Regular, EBGaramond_400Regular_Italic, EBGaramond_700Bold } from '@expo-google-fonts/eb-garamond';
 import * as SplashScreen from 'expo-splash-screen';
 
-import ReadingScreen from './screens/ReadingScreen';
 import ResultScreen from './screens/ResultScreen';
+import AuthModal from './components/AuthModal';
+import FlowerOfLife from './components/FlowerOfLife';
+import ShimmerBackground from './components/ShimmerBackground';
+import { supabase, getSession, signOut } from './lib/supabase';
 import { BG, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, GRAD_COLORS, GRAD_LOCATIONS, CINZEL, CINZEL_BOLD, GARAMOND_ITALIC, BORDER } from './lib/theme';
 
 SplashScreen.preventAutoHideAsync();
 
 const { width: SW } = Dimensions.get('window');
-
 const HERO_URI = 'https://pub-bbccbdcd2ee2449bb09318b5ecaed2c0.r2.dev/Numeris-Oracle-Hero.jpg';
 
 export default function App() {
-  const [screen, setScreen] = useState('landing');
+  const [screen, setScreen] = useState('loading'); // loading | auth | landing | main
   const [result, setResult] = useState(null);
+  const [user, setUser] = useState(null);  // null = guest
 
   const [fontsLoaded, fontError] = useFonts({
-    Cinzel_400Regular,
-    Cinzel_700Bold,
-    EBGaramond_400Regular,
-    EBGaramond_400Regular_Italic,
-    EBGaramond_700Bold,
+    Cinzel_400Regular, Cinzel_700Bold,
+    EBGaramond_400Regular, EBGaramond_400Regular_Italic, EBGaramond_700Bold,
+    Altheyra: require('./assets/Altheyra.otf'),
   });
 
+  // ── Restore session on launch ──
   useEffect(() => {
-    if (fontsLoaded || fontError) SplashScreen.hideAsync();
+    async function checkSession() {
+      try {
+        const session = await getSession();
+        if (session?.user) setUser(session.user);
+      } catch {}
+      setScreen('landing');
+    }
+    if (fontsLoaded || fontError) {
+      SplashScreen.hideAsync();
+      checkSession();
+    }
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: '#0d0020' }} />;
+  // ── Listen for auth state changes ──
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
-  function handleResult(data) {
-    setResult(data);
-    // ResultScreen's useEffect switches to Full Report tab automatically
+
+  if (screen === 'loading' || (!fontsLoaded && !fontError)) {
+    return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: '#180030' }} /></SafeAreaProvider>;
   }
+
+  if (screen === 'auth') {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <AuthModal
+          onAuth={(u) => { setUser(u); setScreen('landing'); }}
+          onGuest={() => { setUser(null); setScreen('landing'); }}
+        />
+      </SafeAreaProvider>
+    );
+  }
+
+  function handleResult(data) { setResult(data); }
 
   if (screen === 'landing') {
     return (
+      <SafeAreaProvider>
       <View style={styles.landing}>
         <LinearGradient colors={GRAD_COLORS} locations={GRAD_LOCATIONS} style={StyleSheet.absoluteFill} />
+        <ShimmerBackground />
         <StatusBar style="light" />
-        <ScrollView
-          contentContainerStyle={styles.landingScroll}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
+        <ScrollView contentContainerStyle={styles.landingScroll} showsVerticalScrollIndicator={false} bounces={false}>
+
+          {/* Spinning Flower of Life — exact SVG from Android */}
+          <FlowerOfLife size={110} />
+
           {/* Title scroll */}
-          <Image
-            source={require('./assets/scroll-title.jpg')}
-            style={styles.scrollTitle}
-            resizeMode="contain"
-          />
+          <Image source={require('./assets/scroll-title.png')} style={styles.scrollTitle} resizeMode="contain" />
 
-          {/* Subtitle */}
           <Text style={styles.landingSubtitle}>ANCIENT NUMBERS · MODERN WISDOM</Text>
-
           <Text style={styles.landingDiamond}>◆</Text>
 
-          {/* Body copy */}
           <Text style={styles.landingBody}>
             Your name and birth date carry a numerical blueprint —{'\n'}
             a vibrational signature encoded before memory begins.{'\n'}
             The ancient science of numbers reveals what the soul already knows.
           </Text>
 
-          {/* Hero photo */}
-          <Image
-            source={{ uri: HERO_URI }}
-            style={styles.heroImg}
-            resizeMode="cover"
-          />
+          <Image source={{ uri: HERO_URI }} style={styles.heroImg} resizeMode="cover" />
 
-          {/* Enter scroll button */}
           <TouchableOpacity onPress={() => setScreen('main')} activeOpacity={0.85}>
-            <Image
-              source={require('./assets/scroll-enter.jpg')}
-              style={styles.scrollEnter}
-              resizeMode="contain"
-            />
+            <Image source={require('./assets/scroll-enter.png')} style={styles.scrollEnter} resizeMode="contain" />
           </TouchableOpacity>
 
-          {/* Footer */}
-          <Text style={styles.landingFooter}>
-            PYTHAGOREAN · CHALDEAN · ANCIENT ESOTERIC TRADITIONS
-          </Text>
+          {/* Account bar */}
+          {user ? (
+            <View style={styles.accountBar}>
+              <Text style={styles.accountEmail}>✦ {user.email}</Text>
+              <TouchableOpacity onPress={async () => { await signOut(); setUser(null); }} style={styles.signOutBtn}>
+                <Text style={styles.signOutText}>SIGN OUT</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity style={styles.signInBar} onPress={() => setScreen('auth')}>
+              <Text style={styles.signInText}>SIGN IN  ·  SYNC YOUR DATA</Text>
+            </TouchableOpacity>
+          )}
+
+          <Text style={styles.landingFooter}>PYTHAGOREAN · CHALDEAN · ANCIENT ESOTERIC TRADITIONS</Text>
         </ScrollView>
       </View>
+      </SafeAreaProvider>
     );
   }
 
   return (
+    <SafeAreaProvider>
     <SafeAreaView style={styles.app}>
       <LinearGradient colors={GRAD_COLORS} locations={GRAD_LOCATIONS} style={StyleSheet.absoluteFill} />
+      <ShimmerBackground />
       <StatusBar style="light" />
-
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => setScreen('landing')}
-          style={styles.headerBack}
-        >
+        <TouchableOpacity onPress={() => setScreen('landing')} style={styles.headerBack}>
           <Text style={styles.headerBackText}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>✦ NUMERIS ORACLE</Text>
+        <Image source={require('./assets/numeris-logo.png')} style={styles.headerLogo} resizeMode="contain" />
         <View style={{ width: 32 }} />
       </View>
-
       {screen === 'main' && (
-        <ResultScreen result={result} onResult={handleResult} />
+        <ResultScreen result={result} onResult={handleResult} user={user} />
       )}
     </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   // ── Landing ──
-  landing: { flex: 1, backgroundColor: '#0d0020' },
-  landingScroll: {
-    alignItems: 'center',
-    paddingTop: 60,
-    paddingBottom: 60,
-    paddingHorizontal: 0,
-  },
-
-  scrollTitle: {
-    width: SW * 0.88,
-    height: SW * 0.88 * 0.56,
-    marginBottom: 24,
-  },
-
-  landingSubtitle: {
-    fontFamily: CINZEL,
-    fontSize: 11,
-    color: GOLD,
-    letterSpacing: 3,
-    textAlign: 'center',
-    opacity: 0.85,
-    marginBottom: 14,
-  },
-  landingDiamond: {
-    fontSize: 10,
-    color: GOLD,
-    opacity: 0.6,
-    marginBottom: 18,
-  },
-  landingBody: {
-    fontFamily: GARAMOND_ITALIC,
-    fontSize: 17,
-    color: GOLD_DIM,
-    textAlign: 'center',
-    lineHeight: 28,
-    paddingHorizontal: 28,
-    marginBottom: 32,
-  },
-
-  heroImg: {
-    width: SW * 0.80,
-    height: SW * 0.80 * 0.72,
-    borderRadius: 4,
-    marginBottom: 32,
-  },
-
-  scrollEnter: {
-    width: SW * 0.82,
-    height: SW * 0.82 * 0.44,
-    marginBottom: 40,
-  },
-
-  landingFooter: {
-    fontFamily: CINZEL,
-    fontSize: 9,
-    color: TEXT2,
-    letterSpacing: 2.5,
-    textAlign: 'center',
-    opacity: 0.5,
-    paddingHorizontal: 20,
-  },
+  flowerOfLife: { marginBottom: 24 },
+  landing: { flex: 1, backgroundColor: '#180030' },
+  landingScroll: { alignItems: 'center', paddingTop: 60, paddingBottom: 60, paddingHorizontal: 0 },
+  scrollTitle: { width: SW * 0.88, height: SW * 0.88 * 0.56, marginBottom: 24 },
+  landingSubtitle: { fontFamily: CINZEL, fontSize: 11, color: GOLD, letterSpacing: 3, textAlign: 'center', opacity: 0.85, marginBottom: 14 },
+  landingDiamond: { fontSize: 10, color: GOLD, opacity: 0.6, marginBottom: 18 },
+  landingBody: { fontFamily: GARAMOND_ITALIC, fontSize: 17, color: GOLD_DIM, textAlign: 'center', lineHeight: 28, paddingHorizontal: 28, marginBottom: 32 },
+  heroImg: { width: SW * 0.80, height: SW * 0.80 * 0.72, borderRadius: 4, marginBottom: 32 },
+  scrollEnter: { width: SW * 0.82, height: SW * 0.82 * 0.44, marginBottom: 28 },
+  accountBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: SW * 0.82, paddingVertical: 10, borderTopWidth: 1, borderColor: 'rgba(232,191,58,0.15)', marginBottom: 20 },
+  accountEmail: { fontFamily: CINZEL, fontSize: 10, color: GOLD_DIM, letterSpacing: 1, flex: 1 },
+  signOutBtn: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: 'rgba(232,191,58,0.3)', borderRadius: 3 },
+  signOutText: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 1.5 },
+  signInBar: { paddingVertical: 12, paddingHorizontal: 24, borderWidth: 1, borderColor: 'rgba(232,191,58,0.25)', borderRadius: 3, marginBottom: 20 },
+  signInText: { fontFamily: CINZEL, fontSize: 10, color: GOLD_DIM, letterSpacing: 2 },
+  landingFooter: { fontFamily: CINZEL, fontSize: 9, color: TEXT2, letterSpacing: 2.5, textAlign: 'center', opacity: 0.5, paddingHorizontal: 20 },
 
   // ── App shell ──
-  app: { flex: 1, backgroundColor: BG },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: BORDER,
-    backgroundColor: 'rgba(10,0,28,0.6)',
-  },
+  app: { flex: 1, backgroundColor: '#180030' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: BORDER, backgroundColor: 'transparent' },
   headerBack: { width: 32, alignItems: 'flex-start' },
   headerBackText: { fontSize: 28, color: GOLD, lineHeight: 30 },
-  headerTitle: { fontFamily: CINZEL, fontSize: 12, color: GOLD_LT, letterSpacing: 3 },
+  headerLogo: { height: 42, width: 200 },
 });
