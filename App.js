@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, TouchableOpacity, Image, ScrollView, Dimensions } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Image, ScrollView, Dimensions, Alert } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFonts } from 'expo-font';
@@ -13,7 +13,7 @@ import ResultScreen from './screens/ResultScreen';
 import AuthModal from './components/AuthModal';
 import FlowerOfLife from './components/FlowerOfLife';
 import ShimmerBackground from './components/ShimmerBackground';
-import { supabase, getSession, signOut } from './lib/supabase';
+import { supabase, getSession, signOut, deleteAccount } from './lib/supabase';
 import { BG, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, GRAD_COLORS, GRAD_LOCATIONS, CINZEL, CINZEL_BOLD, GARAMOND_ITALIC, BORDER } from './lib/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -74,6 +74,28 @@ export default function App() {
 
   function handleResult(data) { setResult(data); }
 
+  function confirmDeleteAccount() {
+    Alert.alert(
+      'Delete Account',
+      'This permanently deletes your account, saved profiles, and readings. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteAccount();
+              setUser(null);
+            } catch (e) {
+              Alert.alert('Could Not Delete Account', e.message || 'Please try again.');
+            }
+          },
+        },
+      ],
+    );
+  }
+
   if (screen === 'landing') {
     return (
       <SafeAreaProvider>
@@ -108,9 +130,14 @@ export default function App() {
           {user ? (
             <View style={styles.accountBar}>
               <Text style={styles.accountEmail}>✦ {user.email}</Text>
-              <TouchableOpacity onPress={async () => { await signOut(); setUser(null); }} style={styles.signOutBtn}>
-                <Text style={styles.signOutText}>SIGN OUT</Text>
-              </TouchableOpacity>
+              <View style={styles.accountBtnRow}>
+                <TouchableOpacity onPress={async () => { await signOut(); setUser(null); }} style={styles.signOutBtn}>
+                  <Text style={styles.signOutText}>SIGN OUT</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={confirmDeleteAccount} style={styles.deleteAccountBtn}>
+                  <Text style={styles.deleteAccountText}>DELETE ACCOUNT</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
             <TouchableOpacity style={styles.signInBar} onPress={() => setScreen('auth')}>
@@ -157,10 +184,13 @@ const styles = StyleSheet.create({
   landingBody: { fontFamily: GARAMOND_ITALIC, fontSize: 17, color: GOLD_DIM, textAlign: 'center', lineHeight: 28, paddingHorizontal: 28, marginBottom: 32 },
   heroImg: { width: SW * 0.80, height: SW * 0.80 * 0.72, borderRadius: 4, marginBottom: 32 },
   scrollEnter: { width: SW * 0.82, height: SW * 0.82 * 0.44, marginBottom: 28 },
-  accountBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: SW * 0.82, paddingVertical: 10, borderTopWidth: 1, borderColor: 'rgba(232,191,58,0.15)', marginBottom: 20 },
-  accountEmail: { fontFamily: CINZEL, fontSize: 10, color: GOLD_DIM, letterSpacing: 1, flex: 1 },
-  signOutBtn: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: 'rgba(232,191,58,0.3)', borderRadius: 3 },
+  accountBar: { width: SW * 0.82, paddingVertical: 10, borderTopWidth: 1, borderColor: 'rgba(232,191,58,0.15)', marginBottom: 20 },
+  accountEmail: { fontFamily: CINZEL, fontSize: 10, color: GOLD_DIM, letterSpacing: 1, marginBottom: 10 },
+  accountBtnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  signOutBtn: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: 'rgba(232,191,58,0.3)', borderRadius: 3, marginRight: 10 },
   signOutText: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 1.5 },
+  deleteAccountBtn: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: 'rgba(229,115,115,0.35)', borderRadius: 3 },
+  deleteAccountText: { fontFamily: CINZEL, fontSize: 9, color: '#e57373', letterSpacing: 1.5 },
   signInBar: { paddingVertical: 12, paddingHorizontal: 24, borderWidth: 1, borderColor: 'rgba(232,191,58,0.25)', borderRadius: 3, marginBottom: 20 },
   signInText: { fontFamily: CINZEL, fontSize: 10, color: GOLD_DIM, letterSpacing: 2 },
   landingFooter: { fontFamily: CINZEL, fontSize: 9, color: TEXT2, letterSpacing: 2.5, textAlign: 'center', opacity: 0.5, paddingHorizontal: 20 },
