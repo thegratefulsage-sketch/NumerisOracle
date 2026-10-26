@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.numerisoracle.app",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Numeris Oracle does not use the microphone.",
         "NSCameraUsageDescription": "Numeris Oracle does not use the camera.",
