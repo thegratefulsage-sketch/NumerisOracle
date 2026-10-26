@@ -70,7 +70,7 @@ export default function App() {
       const close = () => { signInPromptOpen.current = false; };
       Alert.alert(
         'Sign In to Receive Readings',
-        'Readings are created by the oracle for members. Creating an account is free, and your profiles and saved readings will sync across devices.',
+        'Readings are created by the oracle for members. Creating an account is free and takes a moment.',
         [
           { text: 'Not Now', style: 'cancel', onPress: close },
           { text: 'Sign In', onPress: () => { close(); setAuthReturn('main'); setScreen('auth'); } },
