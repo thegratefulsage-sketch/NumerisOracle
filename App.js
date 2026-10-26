@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, TouchableOpacity, Image, ScrollView, Dimensions, Alert } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Image, ScrollView, Dimensions, Alert, Linking } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFonts } from 'expo-font';
@@ -11,9 +11,11 @@ import * as SplashScreen from 'expo-splash-screen';
 
 import ResultScreen from './screens/ResultScreen';
 import AuthModal from './components/AuthModal';
+import AIConsentModal from './components/AIConsentModal';
 import FlowerOfLife from './components/FlowerOfLife';
 import ShimmerBackground from './components/ShimmerBackground';
-import { supabase, getSession, signOut, deleteAccount } from './lib/supabase';
+import { supabase, getSession, signOut, deleteAccount, setSignInRequiredHandler } from './lib/supabase';
+import { hasAIConsent, setAIConsent, PRIVACY_URL, TERMS_URL } from './lib/consent';
 import { BG, GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, GRAD_COLORS, GRAD_LOCATIONS, CINZEL, CINZEL_BOLD, GARAMOND_ITALIC, BORDER } from './lib/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -25,6 +27,10 @@ export default function App() {
   const [screen, setScreen] = useState('loading'); // loading | auth | landing | main
   const [result, setResult] = useState(null);
   const [user, setUser] = useState(null);  // null = guest
+  const [aiConsent, setAiConsent] = useState(false);
+  const [consentPrompt, setConsentPrompt] = useState(null); // null | 'enter' | 'review'
+  const [authReturn, setAuthReturn] = useState('landing'); // where to go after the auth screen
+  const signInPromptOpen = useRef(false);
 
   const [fontsLoaded, fontError] = useFonts({
     Cinzel_400Regular, Cinzel_700Bold,
@@ -39,6 +45,7 @@ export default function App() {
         const session = await getSession();
         if (session?.user) setUser(session.user);
       } catch {}
+      setAiConsent(await hasAIConsent());
       setScreen('landing');
     }
     if (fontsLoaded || fontError) {
@@ -55,6 +62,25 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // ── Guests asking for a reading are invited to sign in ──
+  useEffect(() => {
+    setSignInRequiredHandler(() => {
+      if (signInPromptOpen.current) return; // one prompt even if several requests fire
+      signInPromptOpen.current = true;
+      const close = () => { signInPromptOpen.current = false; };
+      Alert.alert(
+        'Sign In to Receive Readings',
+        'Readings are created by the oracle for members. Creating an account is free, and your profiles and saved readings will sync across devices.',
+        [
+          { text: 'Not Now', style: 'cancel', onPress: close },
+          { text: 'Sign In', onPress: () => { close(); setAuthReturn('main'); setScreen('auth'); } },
+        ],
+        { onDismiss: close },
+      );
+    });
+    return () => setSignInRequiredHandler(null);
+  }, []);
+
 
   if (screen === 'loading' || (!fontsLoaded && !fontError)) {
     return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: '#180030' }} /></SafeAreaProvider>;
@@ -65,14 +91,33 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         <AuthModal
-          onAuth={(u) => { setUser(u); setScreen('landing'); }}
-          onGuest={() => { setUser(null); setScreen('landing'); }}
+          onAuth={(u) => { setUser(u); setScreen(authReturn); setAuthReturn('landing'); }}
+          onGuest={() => { setUser(null); setScreen(authReturn); setAuthReturn('landing'); }}
         />
       </SafeAreaProvider>
     );
   }
 
   function handleResult(data) { setResult(data); }
+
+  // Every reading calls a third-party AI service, so consent gates the main app.
+  function enterOracle() {
+    if (aiConsent) setScreen('main');
+    else setConsentPrompt('enter');
+  }
+
+  async function agreeToAI() {
+    await setAIConsent(true);
+    setAiConsent(true);
+    if (consentPrompt === 'enter') setScreen('main');
+    setConsentPrompt(null);
+  }
+
+  async function declineAI() {
+    await setAIConsent(false);
+    setAiConsent(false);
+    setConsentPrompt(null);
+  }
 
   function confirmDeleteAccount() {
     Alert.alert(
@@ -122,7 +167,7 @@ export default function App() {
 
           <Image source={{ uri: HERO_URI }} style={styles.heroImg} resizeMode="cover" />
 
-          <TouchableOpacity onPress={() => setScreen('main')} activeOpacity={0.85}>
+          <TouchableOpacity onPress={enterOracle} activeOpacity={0.85}>
             <Image source={require('./assets/scroll-enter.png')} style={styles.scrollEnter} resizeMode="contain" />
           </TouchableOpacity>
 
@@ -145,8 +190,28 @@ export default function App() {
             </TouchableOpacity>
           )}
 
+          <View style={styles.legalRow}>
+            <TouchableOpacity onPress={() => Linking.openURL(PRIVACY_URL)}>
+              <Text style={styles.legalLink}>PRIVACY</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDot}>·</Text>
+            <TouchableOpacity onPress={() => setConsentPrompt('review')}>
+              <Text style={styles.legalLink}>AI DATA SHARING</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDot}>·</Text>
+            <TouchableOpacity onPress={() => Linking.openURL(TERMS_URL)}>
+              <Text style={styles.legalLink}>TERMS</Text>
+            </TouchableOpacity>
+          </View>
+
           <Text style={styles.landingFooter}>PYTHAGOREAN · CHALDEAN · ANCIENT ESOTERIC TRADITIONS</Text>
         </ScrollView>
+        <AIConsentModal
+          visible={consentPrompt !== null}
+          consented={aiConsent}
+          onAgree={agreeToAI}
+          onDecline={declineAI}
+        />
       </View>
       </SafeAreaProvider>
     );
@@ -193,6 +258,9 @@ const styles = StyleSheet.create({
   deleteAccountText: { fontFamily: CINZEL, fontSize: 9, color: '#e57373', letterSpacing: 1.5 },
   signInBar: { paddingVertical: 12, paddingHorizontal: 24, borderWidth: 1, borderColor: 'rgba(232,191,58,0.25)', borderRadius: 3, marginBottom: 20 },
   signInText: { fontFamily: CINZEL, fontSize: 10, color: GOLD_DIM, letterSpacing: 2 },
+  legalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  legalLink: { fontFamily: CINZEL, fontSize: 9, color: GOLD_DIM, letterSpacing: 1.5, paddingVertical: 6, paddingHorizontal: 4 },
+  legalDot: { fontSize: 9, color: GOLD_DIM, opacity: 0.6, marginHorizontal: 4 },
   landingFooter: { fontFamily: CINZEL, fontSize: 9, color: TEXT2, letterSpacing: 2.5, textAlign: 'center', opacity: 0.5, paddingHorizontal: 20 },
 
   // ── App shell ──

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Alert, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { signIn, signUp, supabase } from '../lib/supabase';
+import { PRIVACY_URL, TERMS_URL } from '../lib/consent';
 import { GOLD, GOLD_LT, GOLD_DIM, TEXT, TEXT2, BG, BORDER, CINZEL, CINZEL_BOLD, GARAMOND_ITALIC } from '../lib/theme';
 
 export default function AuthModal({ onAuth, onGuest }) {
@@ -179,8 +180,15 @@ export default function AuthModal({ onAuth, onGuest }) {
 
           <TouchableOpacity style={styles.guestBtn} onPress={onGuest} activeOpacity={0.75}>
             <Text style={styles.guestBtnText}>Continue as Guest</Text>
-            <Text style={styles.guestNote}>Your data will be saved on this device only</Text>
+            <Text style={styles.guestNote}>Explore your numbers on this device · Sign in for oracle readings</Text>
           </TouchableOpacity>
+
+          <Text style={styles.legalNote}>
+            By continuing you agree to our{' '}
+            <Text style={styles.legalLink} onPress={() => Linking.openURL(TERMS_URL)}>Terms</Text>
+            {' '}and{' '}
+            <Text style={styles.legalLink} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>.
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -217,5 +225,7 @@ const styles = StyleSheet.create({
   guestBtnText: { fontFamily: CINZEL, fontSize: 13, color: GOLD_DIM, letterSpacing: 1, marginBottom: 4 },
   guestNote: { fontFamily: GARAMOND_ITALIC, fontSize: 12, color: TEXT2, textAlign: 'center' },
   body: { fontFamily: GARAMOND_ITALIC, fontSize: 16, color: TEXT, lineHeight: 26, textAlign: 'center', marginBottom: 24 },
+  legalNote: { fontFamily: GARAMOND_ITALIC, fontSize: 12, color: TEXT2, textAlign: 'center', marginTop: 8, maxWidth: 320 },
+  legalLink: { color: GOLD_DIM, textDecorationLine: 'underline' },
   emailHighlight: { color: GOLD_LT, fontStyle: 'normal' },
 });

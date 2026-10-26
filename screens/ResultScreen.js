@@ -122,6 +122,10 @@ function OracleVoiceBar({ volume, onVolume }) {
   );
 }
 
+function oracleErrorText(e) {
+  return e?.signInRequired ? 'Sign in to receive your reading.' : 'Unable to reach the oracle. Please try again.';
+}
+
 // ── Reusable oracle speak buttons ────────────────────────────
 function OracleButtons({ text, voiceVolume, speaking, onSpeakingChange, speakChunk, onChunkChange }) {
   const [activeGender, setActiveGender] = useState(null);
@@ -141,8 +145,10 @@ function OracleButtons({ text, voiceVolume, speaking, onSpeakingChange, speakChu
         onChunkChange(phase);
       });
     } catch (e) {
-      console.warn('Oracle voice failed:', e);
-      Alert.alert('Voice Error', e?.message || 'The oracle could not speak. Please try again.');
+      if (!e?.signInRequired) {
+        console.warn('Oracle voice failed:', e);
+        Alert.alert('Voice Error', e?.message || 'The oracle could not speak. Please try again.');
+      }
     }
     onSpeakingChange(false);
     onChunkChange(null);
@@ -1066,8 +1072,8 @@ function CompatTab({ result, readingStyle, onAddProfile, voiceGender, voiceVolum
     try {
       const text = await fetchCompatReading(p1.name, p1.dob, nums1, p2.name, p2.dob, nums2, relType, readingStyle, system);
       setCompatText(text);
-    } catch {
-      setCompatText('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setCompatText(oracleErrorText(e));
     }
     setCompatLoading(false);
   }
@@ -1466,8 +1472,8 @@ function TarotTab({ result, readingStyle, voiceGender, voiceVolume }) {
       const s = SPREADS[spread];
       const text = await fetchSpreadReading(name, dob, nums, question.trim(), s.name, s.positions, drawn, readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -1763,8 +1769,8 @@ function PastLifePanel({ result, readingStyle, voiceGender, voiceVolume }) {
     try {
       const text = await fetchPastLifeReading(name, dob, lp, su, ex, karmicDebt, hp, system, plNotes.trim(), readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -1920,8 +1926,8 @@ function BloodlinePanel({ result, readingStyle, voiceGender, voiceVolume }) {
     try {
       const text = await fetchAncestryReading(name, dob, nums, bloodType.trim(), heritage.trim(), surnames.trim(), notes.trim(), readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -2124,8 +2130,8 @@ function NameChangePanel({ name, dob, lp, nums, readingStyle, voiceGender, voice
     try {
       const text = await fetchNameChangeReading(name, newName.trim(), dob, lp, curNums, newNums, reason.trim(), readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -2295,8 +2301,8 @@ function BusinessPanel({ name, dob, lp, nums, readingStyle, voiceGender, voiceVo
     try {
       const text = await fetchBusinessReading(name, dob, lp, calc(name, dob, system), names, bizType.trim(), readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -2464,8 +2470,8 @@ function SurnamePanel({ name, dob, lp, nums, readingStyle, voiceGender, voiceVol
     try {
       const text = await fetchSurnameReading(primarySurname.trim(), addl.length ? addl : null, country.trim(), vals, system, context.trim(), readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -2654,8 +2660,8 @@ function NameOraclePanel({ name, dob, lp, nums, readingStyle, voiceGender, voice
     try {
       const text = await fetchNameOracleReading(name, dob, lp, nums, vision.trim(), industry.trim(), namingStyle, wordCount, system, readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -2919,8 +2925,8 @@ function BabyNamePanel({ result, readingStyle, voiceGender, voiceVolume }) {
         parseInt(babyCount), system, readingStyle, nameType
       );
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -2944,8 +2950,8 @@ function BabyNamePanel({ result, readingStyle, voiceGender, voiceVolume }) {
         nameValues, system, readingStyle
       );
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -3254,8 +3260,8 @@ function DailyPanel({ name, dob, lp, d, m, readingStyle, voiceGender, voiceVolum
     try {
       const text = await fetchDailyReading(name, activeLp, py, pm, pd, dateStr, readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -3427,8 +3433,8 @@ function ForecastPanel({ name, dob, lp, d, m, readingStyle, voiceGender, voiceVo
     try {
       const text = await fetchForecastReading(name, dob, activeLp, py, year, monthlyNums, readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -3593,8 +3599,8 @@ function PinnaclesPanel({ name, dob, lp, d, m, y, readingStyle, voiceGender, voi
     try {
       const text = await fetchPinnaclesReading(name, dob, activeLp, age, pins, chal, ages, readingStyle);
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -3971,8 +3977,8 @@ function EyeTab({ result, readingStyle, voiceGender, voiceVolume }) {
     try {
       const text = await fetchDailyReading(name, lp, py, pm, pd, dateStr, readingStyle, question.trim());
       setReading(text);
-    } catch {
-      setReading('Unable to reach the oracle. Please try again.');
+    } catch (e) {
+      setReading(oracleErrorText(e));
     } finally {
       setLoading(false);
       // Stop matrix, show result
