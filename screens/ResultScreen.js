@@ -123,7 +123,9 @@ function OracleVoiceBar({ volume, onVolume }) {
 }
 
 function oracleErrorText(e) {
-  return e?.signInRequired ? 'Sign in to receive your reading.' : 'Unable to reach the oracle. Please try again.';
+  if (e?.signInRequired) return 'Sign in to receive your reading.';
+  if (e?.dailyLimit) return e.message;
+  return 'Unable to reach the oracle. Please try again.';
 }
 
 // ── Reusable oracle speak buttons ────────────────────────────
@@ -147,7 +149,7 @@ function OracleButtons({ text, voiceVolume, speaking, onSpeakingChange, speakChu
     } catch (e) {
       if (!e?.signInRequired) {
         console.warn('Oracle voice failed:', e);
-        Alert.alert('Voice Error', e?.message || 'The oracle could not speak. Please try again.');
+        Alert.alert('Oracle Voice', e?.message || 'The oracle could not speak. Please try again.');
       }
     }
     onSpeakingChange(false);
@@ -478,7 +480,9 @@ function FullReportTab({ result, readingStyle, onResult, onNewReport, voiceGende
       const t = await fetchReading(name, dob, activeNums, readingStyle, system, heritage || '', bloodType || '');
       setLocalText(t);
       onResult({ name, dob, nums: activeNums, text: t, heritage, bloodType });
-    } catch { /* no-op */ }
+    } catch (e) {
+      if (e?.dailyLimit) Alert.alert('Daily Readings', e.message);
+    }
     setGenerating(false);
   }
 
@@ -777,7 +781,9 @@ function ProfilesTab({ result, onResult, readingStyle }) {
     try {
       const text = await fetchReading(profile.name, profile.dob, profile.nums, readingStyle, 'chaldean', profile.heritage || '', profile.bloodType || '');
       onResult({ name: profile.name, dob: profile.dob, nums: profile.nums, text, heritage: profile.heritage, bloodType: profile.bloodType });
-    } catch { /* no-op */ }
+    } catch (e) {
+      if (e?.dailyLimit) Alert.alert('Daily Readings', e.message);
+    }
     setRefreshLoading(false);
   }
 
